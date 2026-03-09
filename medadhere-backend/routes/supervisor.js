@@ -1,0 +1,32 @@
+const express = require("express");
+const router = express.Router();
+const { verifyToken, requireRole } = require("../middleware/auth");
+const ctrl = require("../controllers/supervisor/supervisorController");
+
+// All supervisor routes require a valid token with role = "supervisor"
+router.use(verifyToken, requireRole("supervisor"));
+
+// ─── Nurse Management ─────────────────────────────────────────
+router.post("/nurses",           ctrl.createNurse);
+router.patch("/nurses/:uid",     ctrl.updateNurse);
+
+// ─── Patient Management ───────────────────────────────────────
+router.post("/patients",                       ctrl.createPatient);
+router.patch("/patients/:uid",                 ctrl.updatePatient);
+router.patch("/patients/:uid/deactivate",      ctrl.deactivatePatient);
+
+// ─── Assignments ──────────────────────────────────────────────
+router.post("/assignments",          ctrl.assignNurseToPatient);
+router.patch("/assignments/reassign", ctrl.reassignNurse);
+
+// ─── Schedules ────────────────────────────────────────────────
+router.post("/schedules",              ctrl.createSchedule);
+router.patch("/schedules/:scheduleId", ctrl.updateSchedule);
+router.get("/schedules",               ctrl.getAllSchedules);
+
+// ─── Overview & Reports ───────────────────────────────────────
+router.get("/overview",                          ctrl.getOverview);
+router.get("/patients/:uid/adherence",           ctrl.getAdherenceReport);
+
+module.exports = router;
+

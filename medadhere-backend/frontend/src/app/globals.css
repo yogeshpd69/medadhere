@@ -1,0 +1,118 @@
+@import "tailwindcss";
+
+@theme {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  :root {
+    --background: #f8fafc;
+    --foreground: #0f172a;
+
+    --primary: #2dd4bf;       /* Teal 400 */
+    --primary-foreground: #ffffff;
+
+    --secondary: #3b82f6;     /* Blue 500 */
+    --secondary-foreground: #ffffff;
+
+    --accent: #8b5cf6;        /* Violet 500 */
+    --accent-foreground: #ffffff;
+
+    --destructive: #ef4444;   /* Red 500 */
+    --destructive-foreground: #ffffff;
+
+    --muted: #f1f5f9;         /* Slate 100 */
+    --muted-foreground: #64748b; /* Slate 500 */
+
+    --card: #ffffff;
+    --card-foreground: #0f172a;
+
+    --border: #e2e8f0;
+    --input: #e2e8f0;
+    --ring: #2dd4bf;
+
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    --background: #020617;    /* Slate 950 */
+    --foreground: #f8fafc;
+
+    --primary: #14b8a6;       /* Teal 500 */
+    --primary-foreground: #ffffff;
+
+    --secondary: #2563eb;     /* Blue 600 */
+    --secondary-foreground: #ffffff;
+
+    --accent: #7c3aed;        /* Violet 600 */
+    --accent-foreground: #ffffff;
+
+    --destructive: #dc2626;   /* Red 600 */
+    --destructive-foreground: #ffffff;
+
+    --muted: #0f172a;         /* Slate 900 */
+    --muted-foreground: #94a3b8; /* Slate 400 */
+
+    --card: #0f172a;
+    --card-foreground: #f8fafc;
+
+    --border: #1e293b;
+    --input: #1e293b;
+    --ring: #14b8a6;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground tracking-tight antialiased transition-colors duration-300;
+  }
+}
+
+/* Glassmorphism utilities */
+.glass {
+  @apply bg-white/70 dark:bg-slate-900/70 backdrop-blur-md border border-white/20 dark:border-slate-800/50 shadow-sm;
+}
+
+.glass-card {
+  @apply bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl border border-white/30 dark:border-slate-800/60 shadow-xl rounded-2xl;
+}
+
+/* Smooth gradients */
+.gradient-primary {
+  @apply bg-gradient-to-br from-teal-400 to-blue-500 text-white;
+}
+
+.gradient-text {
+  @apply bg-clip-text text-transparent bg-gradient-to-r from-teal-500 to-blue-500 dark:from-teal-400 dark:to-blue-400;
+}

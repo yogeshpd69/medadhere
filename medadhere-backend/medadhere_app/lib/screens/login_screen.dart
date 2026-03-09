@@ -1,0 +1,190 @@
+import 'package:flutter/material.dart';
+import '../main.dart';
+import 'nurse/nurse_dashboard.dart';
+import 'patient/patient_dashboard.dart';
+
+class LoginScreen extends StatefulWidget {
+  final String role;
+  const LoginScreen({super.key, required this.role});
+
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStateMixin {
+  final _idController = TextEditingController();
+  final _passwordController = TextEditingController();
+  bool _obscure = true;
+  bool _loading = false;
+  late AnimationController _animController;
+  late Animation<double> _fadeAnim;
+
+  bool get isNurse => widget.role == 'nurse';
+  Color get primaryColor => isNurse ? Colors.indigo : Colors.teal;
+
+  @override
+  void initState() {
+    super.initState();
+    _animController = AnimationController(vsync: this, duration: const Duration(milliseconds: 600));
+    _fadeAnim = CurvedAnimation(parent: _animController, curve: Curves.easeIn);
+    _animController.forward();
+  }
+
+  @override
+  void dispose() {
+    _animController.dispose();
+    _idController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  void _login() {
+    final t = LocaleProvider.of(context).t;
+    if (_idController.text.trim().isEmpty || _passwordController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(t('login.fill_fields')), backgroundColor: Colors.red.shade400),
+      );
+      return;
+    }
+
+    setState(() => _loading = true);
+
+    Future.delayed(const Duration(milliseconds: 800), () {
+      if (!mounted) return;
+      setState(() => _loading = false);
+
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => isNurse ? const NurseDashboard() : const PatientDashboard(),
+        ),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = LocaleProvider.of(context).t;
+
+    return Scaffold(
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              isNurse ? Colors.indigo.shade700 : Colors.teal.shade700,
+              isNurse ? Colors.indigo.shade400 : Colors.teal.shade400,
+            ],
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: FadeTransition(
+                opacity: _fadeAnim,
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  padding: const EdgeInsets.all(32),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.15),
+                        blurRadius: 30,
+                        offset: const Offset(0, 15),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: IconButton(
+                          icon: const Icon(Icons.arrow_back_rounded),
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: primaryColor.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Icon(
+                          isNurse ? Icons.local_hospital_rounded : Icons.favorite_rounded,
+                          size: 48,
+                          color: primaryColor,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+
+                      Text(
+                        isNurse ? t('login.nurse_portal') : t('login.patient_portal'),
+                        style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: Colors.grey.shade800),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(t('login.sign_in'), style: TextStyle(color: Colors.grey.shade500)),
+                      const SizedBox(height: 36),
+
+                      TextField(
+                        controller: _idController,
+                        decoration: InputDecoration(
+                          labelText: isNurse ? t('login.nurse_id') : t('login.patient_id'),
+                          prefixIcon: Icon(Icons.badge_outlined, color: primaryColor),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      TextField(
+                        controller: _passwordController,
+                        obscureText: _obscure,
+                        decoration: InputDecoration(
+                          labelText: t('login.password'),
+                          prefixIcon: Icon(Icons.lock_outline, color: primaryColor),
+                          suffixIcon: IconButton(
+                            icon: Icon(_obscure ? Icons.visibility_off : Icons.visibility, color: Colors.grey),
+                            onPressed: () => setState(() => _obscure = !_obscure),
+                          ),
+                        ),
+                        onSubmitted: (_) => _login(),
+                      ),
+                      const SizedBox(height: 32),
+
+                      SizedBox(
+                        width: double.infinity,
+                        height: 54,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: primaryColor,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: _loading ? null : _login,
+                          child: _loading
+                              ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
+                              : Text(t('login.btn')),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        t('login.contact_supervisor'),
+                        style: TextStyle(fontSize: 12, color: Colors.grey.shade400),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

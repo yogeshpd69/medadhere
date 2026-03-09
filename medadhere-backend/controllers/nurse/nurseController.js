@@ -1,0 +1,310 @@
+const { db, COLLECTIONS } = require("../../config/firebase");
+const { asyncHandler } = require("../../middleware/errorHandler");
+const { notifyDoseConfirmed } = require("../../services/notificationService");
+const { v4: uuidv4 } = require("uuid");
+
+const VALID_STATUSES = ["taken", "delayed", "missed", "skipped"];
+
+// PATCH /nurse/profile  → Update own profile
+const updateProfile = asyncHandler(async (req, res) => {
+  const t = req.t;
+  const allowed = ["fullName", "phone", "department", "fcmToken", "preferredLang"];
+  const updates = {};
+  allowed.forEach((k) => { if (req.body[k] !== undefined) updates[k] = req.body[k]; });
+  updates.updatedAt = new Date().toISOString();
+
+  await db.collection(COLLECTIONS.NURSES).doc(req.user.uid).update(updates);
+  res.json({ message: t("nurse.updated") });
+});
+
+// GET /nurse/patients  → List all patients assigned to this nurse
+const getMyPatients = asyncHandler(async (req, res) => {
+  const assignSnap = await db
+    .collection(COLLECTIONS.ASSIGNMENTS)
+    .where("nurseId", "==", req.user.uid)
+    .where("active", "==", true)
+    .get();
+
+  if (assignSnap.empty) return res.json({ patients: [] });
+
+  const patientIds = [...new Set(assignSnap.docs.map((d) => d.data().patientId))];
+
+  const patientDocs = await Promise.all(
+    patientIds.map((id) => db.collection(COLLECTIONS.PATIENTS).doc(id).get())
+  );
+
+  const patients = patientDocs
+    .filter((d) => d.exists && d.data().active)
+    .map((d) => {
+      const { password, fcmToken, ...safeData } = d.data();
+      return { id: d.id, ...safeData };
+    });
+
+  res.json({ patients });
+});
+
+// GET /nurse/patients/:patientId  → View full patient info
+const getPatientInfo = asyncHandler(async (req, res) => {
+  const t = req.t;
+  const { patientId } = req.params;
+
+  // Verify this nurse is assigned to this patient
+  const assignSnap = await db
+    .collection(COLLECTIONS.ASSIGNMENTS)
+    .where("nurseId", "==", req.user.uid)
+    .where("patientId", "==", patientId)
+    .where("active", "==", true)
+    .limit(1)
+    .get();
+
+  if (assignSnap.empty)
+    return res.status(403).json({ message: t("auth.unauthorized") });
+
+  const snap = await db.collection(COLLECTIONS.PATIENTS).doc(patientId).get();
+  if (!snap.exists) return res.status(404).json({ message: t("patient.not_found") });
+
+  const { password, fcmToken, ...safeData } = snap.data();
+  res.json({ patient: { id: snap.id, ...safeData } });
+});
+
+// GET /nurse/patients/:patientId/schedule  → View patient's med schedule
+const getPatientSchedule = asyncHandler(async (req, res) => {
+  const t = req.t;
+  const { patientId } = req.params;
+  const { date } = req.query; // optional: filter by date (YYYY-MM-DD)
+
+  // Verify assignment
+  const assignSnap = await db
+    .collection(COLLECTIONS.ASSIGNMENTS)
+    .where("nurseId", "==", req.user.uid)
+    .where("patientId", "==", patientId)
+    .where("active", "==", true)
+    .limit(1)
+    .get();
+
+  if (assignSnap.empty)
+    return res.status(403).json({ message: t("auth.unauthorized") });
+
+  const schedSnap = await db
+    .collection(COLLECTIONS.SCHEDULES)
+    .where("patientId", "==", patientId)
+    .where("active", "==", true)
+    .get();
+
+  let schedules = schedSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+  // Filter doses by date if provided
+  if (date) {
+    schedules = schedules.map((s) => ({
+      ...s,
+      doses: (s.doses || []).filter((dose) =>
+        dose.scheduledAt && dose.scheduledAt.startsWith(date)
+      ),
+    }));
+  }
+
+  res.json({ schedules, message: t("schedule.fetched") });
+});
+
+// GET /nurse/pending  → Today's pending doses across all assigned patients
+const getTodayPending = asyncHandler(async (req, res) => {
+  const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD
+
+  const assignSnap = await db
+    .collection(COLLECTIONS.ASSIGNMENTS)
+    .where("nurseId", "==", req.user.uid)
+    .where("active", "==", true)
+    .get();
+
+  const patientIds = [...new Set(assignSnap.docs.map((d) => d.data().patientId))];
+  const pending = [];
+
+  for (const patientId of patientIds) {
+    const schedSnap = await db
+      .collection(COLLECTIONS.SCHEDULES)
+      .where("patientId", "==", patientId)
+      .where("active", "==", true)
+      .get();
+
+    for (const schedDoc of schedSnap.docs) {
+      const sched = schedDoc.data();
+      const todayDoses = (sched.doses || []).filter(
+        (d) => d.status === "pending" && d.scheduledAt?.startsWith(today)
+      );
+      if (todayDoses.length > 0) {
+        pending.push({
+          scheduleId: schedDoc.id,
+          patientId: sched.patientId,
+          patientName: sched.patientName,
+          doses: todayDoses,
+        });
+      }
+    }
+  }
+
+  res.json({ pending });
+});
+
+// POST /nurse/doses/log  → Log a dose event
+const logDose = asyncHandler(async (req, res) => {
+  const t = req.t;
+  const { scheduleId, doseId, patientId, status, note } = req.body;
+
+  if (!VALID_STATUSES.includes(status)) {
+    return res.status(400).json({ message: t("dose.invalid_status") });
+  }
+
+  // Verify nurse is assigned to this patient
+  const assignSnap = await db
+    .collection(COLLECTIONS.ASSIGNMENTS)
+    .where("nurseId", "==", req.user.uid)
+    .where("patientId", "==", patientId)
+    .where("active", "==", true)
+    .limit(1)
+    .get();
+
+  if (assignSnap.empty)
+    return res.status(403).json({ message: t("auth.unauthorized") });
+
+  // Get schedule and find the specific dose
+  const schedRef = db.collection(COLLECTIONS.SCHEDULES).doc(scheduleId);
+  const schedSnap = await schedRef.get();
+  if (!schedSnap.exists) return res.status(404).json({ message: t("schedule.not_found") });
+
+  const sched = schedSnap.data();
+  const doseIndex = sched.doses.findIndex((d) => d.doseId === doseId);
+
+  if (doseIndex === -1) return res.status(404).json({ message: t("dose.not_found") });
+  if (sched.doses[doseIndex].status !== "pending") {
+    return res.status(409).json({ message: t("dose.already_logged") });
+  }
+
+  const dose = sched.doses[doseIndex];
+
+  // Update dose status in schedule
+  const updatedDoses = [...sched.doses];
+  updatedDoses[doseIndex] = { ...dose, status, loggedAt: new Date().toISOString(), loggedBy: req.user.uid };
+  await schedRef.update({ doses: updatedDoses });
+
+  // Create a dose log entry
+  const logRef = await db.collection(COLLECTIONS.DOSE_LOGS).add({
+    patientId,
+    nurseId: req.user.uid,
+    scheduleId,
+    doseId,
+    medicineName: dose.medicineName,
+    dosage: dose.dosage,
+    scheduledAt: dose.scheduledAt,
+    loggedAt: new Date().toISOString(),
+    status,
+    note: note || null,
+  });
+
+  // If there's a clinical note, save it separately too
+  if (note) {
+    await db.collection(COLLECTIONS.CLINICAL_NOTES).add({
+      patientId,
+      nurseId: req.user.uid,
+      nurseId_ref: req.user.uid,
+      doseLogId: logRef.id,
+      note,
+      createdAt: new Date().toISOString(),
+    });
+  }
+
+  // Notify patient if dose was taken or delayed
+  if (status === "taken" || status === "delayed") {
+    const patientSnap = await db.collection(COLLECTIONS.PATIENTS).doc(patientId).get();
+    if (patientSnap.exists) {
+      const patient = patientSnap.data();
+      await notifyDoseConfirmed({
+        patientDoc: { id: patientId, ...patient },
+        medicineName: dose.medicineName,
+        t,
+      });
+    }
+  }
+
+  res.status(201).json({ message: t("dose.logged"), logId: logRef.id });
+});
+
+// POST /nurse/patients/:patientId/notes  → Add a clinical note
+const addClinicalNote = asyncHandler(async (req, res) => {
+  const t = req.t;
+  const { patientId } = req.params;
+  const { note } = req.body;
+
+  // Verify assignment
+  const assignSnap = await db
+    .collection(COLLECTIONS.ASSIGNMENTS)
+    .where("nurseId", "==", req.user.uid)
+    .where("patientId", "==", patientId)
+    .where("active", "==", true)
+    .limit(1)
+    .get();
+
+  if (assignSnap.empty)
+    return res.status(403).json({ message: t("auth.unauthorized") });
+
+  await db.collection(COLLECTIONS.CLINICAL_NOTES).add({
+    patientId,
+    nurseId: req.user.uid,
+    note,
+    doseLogId: null,   // standalone note, not tied to a dose
+    createdAt: new Date().toISOString(),
+  });
+
+  res.status(201).json({ message: t("note.added") });
+});
+
+// GET /nurse/patients/:patientId/notes  → View clinical notes for a patient
+const getClinicalNotes = asyncHandler(async (req, res) => {
+  const t = req.t;
+  const { patientId } = req.params;
+
+  const assignSnap = await db
+    .collection(COLLECTIONS.ASSIGNMENTS)
+    .where("nurseId", "==", req.user.uid)
+    .where("patientId", "==", patientId)
+    .where("active", "==", true)
+    .limit(1)
+    .get();
+
+  if (assignSnap.empty)
+    return res.status(403).json({ message: t("auth.unauthorized") });
+
+  const notesSnap = await db
+    .collection(COLLECTIONS.CLINICAL_NOTES)
+    .where("patientId", "==", patientId)
+    .orderBy("createdAt", "desc")
+    .get();
+
+  const notes = notesSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  res.json({ notes, message: t("note.fetched") });
+});
+
+// GET /nurse/notifications  → View nurse's notification history
+const getNotifications = asyncHandler(async (req, res) => {
+  const snap = await db
+    .collection(COLLECTIONS.NOTIFICATIONS)
+    .where("targetUserId", "==", req.user.uid)
+    .orderBy("createdAt", "desc")
+    .limit(50)
+    .get();
+
+  const notifications = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  res.json({ notifications });
+});
+
+module.exports = {
+  updateProfile,
+  getMyPatients,
+  getPatientInfo,
+  getPatientSchedule,
+  getTodayPending,
+  logDose,
+  addClinicalNote,
+  getClinicalNotes,
+  getNotifications,
+};
+
