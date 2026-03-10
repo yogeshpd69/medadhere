@@ -95,7 +95,7 @@ const _en = {
 
   // Patient Schedule
   'schedule.adherence': 'Weekly Adherence',
-  'schedule.great_job': 'Great job! Keep it up 🎉',
+  'schedule.great_job': 'Great job! Keep it up',
   'schedule.today_meds': "Today's Medications",
   'schedule.total': 'total',
   'schedule.taken': 'Taken',
@@ -213,7 +213,7 @@ const _ne = {
 
   // Patient Schedule
   'schedule.adherence': 'साप्ताहिक पालना',
-  'schedule.great_job': 'राम्रो काम! जारी राख्नुहोस् 🎉',
+  'schedule.great_job': 'राम्रो काम! जारी राख्नुहोस्',
   'schedule.today_meds': 'आजको औषधि',
   'schedule.total': 'कुल',
   'schedule.taken': 'लिइयो',

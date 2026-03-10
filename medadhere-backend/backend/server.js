@@ -1,23 +1,23 @@
 require("dotenv").config();
-require("./config/i18n"); // initialise i18next before anything else
+require("./config/i18n");
 
-const express  = require("express");
-const helmet   = require("helmet");
-const cors     = require("cors");
-const morgan   = require("morgan");
+const express = require("express");
+const helmet = require("helmet");
+const cors = require("cors");
+const morgan = require("morgan");
 
-const languageMiddleware    = require("./middleware/language");
-const { errorHandler }      = require("./middleware/errorHandler");
-const { startScheduler }    = require("./services/schedulerService");
+const languageMiddleware = require("./middleware/language");
+const { errorHandler } = require("./middleware/errorHandler");
+const { startScheduler } = require("./services/schedulerService");
 
-// ─── Route Modules ────────────────────────────────────────────
-const authRoutes       = require("./routes/auth");
+// Route Modules
+const authRoutes = require("./routes/auth");
 const supervisorRoutes = require("./routes/supervisor");
-const nurseRoutes      = require("./routes/nurse");
-const patientRoutes    = require("./routes/patient");
-const reportRoutes     = require("./routes/reports");
+const nurseRoutes = require("./routes/nurse");
+const patientRoutes = require("./routes/patient");
+const reportRoutes = require("./routes/reports");
 
-const app  = express();
+const app = express();
 const PORT = process.env.PORT || 5000;
 
 // ─── Security & Parsing Middleware ────────────────────────────
@@ -47,11 +47,11 @@ app.get("/health", (req, res) => {
 });
 
 // ─── API Routes ───────────────────────────────────────────────
-app.use("/auth",       authRoutes);
+app.use("/auth", authRoutes);
 app.use("/supervisor", supervisorRoutes);
-app.use("/nurse",      nurseRoutes);
-app.use("/patient",    patientRoutes);
-app.use("/reports",    reportRoutes);
+app.use("/nurse", nurseRoutes);
+app.use("/patient", patientRoutes);
+app.use("/reports", reportRoutes);
 
 // ─── 404 Handler ─────────────────────────────────────────────
 app.use((req, res) => {
@@ -64,9 +64,9 @@ app.use(errorHandler);
 
 // ─── Start Server ─────────────────────────────────────────────
 app.listen(PORT, () => {
-  console.log(`\n🏥  MedAdhere API running on port ${PORT}`);
-  console.log(`📋  Health check: http://localhost:${PORT}/health`);
-  console.log(`🌐  Languages:    English (en) | Nepali (ne)\n`);
+  console.log(`\n MedAdhere API running on port ${PORT}`);
+  console.log(`Health check: http://localhost:${PORT}/health`);
+  console.log(`Languages:    English (en) | Nepali (ne)\n`);
 
   // Start the cron scheduler for dose reminders & overdue alerts
   startScheduler();

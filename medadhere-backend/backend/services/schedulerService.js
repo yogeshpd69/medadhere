@@ -7,7 +7,7 @@ const {
 const i18next = require("../config/i18n");
 
 const REMINDER_MINUTES = parseInt(process.env.DOSE_REMINDER_MINUTES_BEFORE) || 30;
-const OVERDUE_MINUTES  = parseInt(process.env.OVERDUE_ALERT_MINUTES_AFTER)  || 15;
+const OVERDUE_MINUTES = parseInt(process.env.OVERDUE_ALERT_MINUTES_AFTER) || 15;
 
 // Helper: translate for a nurse's preferred language
 const tFor = (lang) => (key, opts = {}) =>
@@ -62,6 +62,7 @@ const checkUpcomingDoses = async () => {
           const t = tFor(nurse.preferredLang);
 
           await notifyDoseReminder({
+            title: "Medication Reminder",
             nurseDoc: { id: nurseSnap.id, ...nurse },
             patientName: sched.patientName,
             medicineName: dose.medicineName,
@@ -171,7 +172,7 @@ const startScheduler = () => {
     await checkUpcomingDoses();
     await checkOverdueDoses();
   });
-  console.log("✅ Dose reminder scheduler started.");
+  console.log("Dose reminder scheduler started.");
 };
 
 module.exports = { startScheduler };

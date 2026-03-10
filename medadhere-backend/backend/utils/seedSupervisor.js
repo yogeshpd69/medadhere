@@ -19,7 +19,7 @@ const {
 } = process.env;
 
 if (!SUPERVISOR_EMAIL) {
-  console.error("❌  SUPERVISOR_EMAIL is required. Add it to your .env file.");
+  console.error("SUPERVISOR_EMAIL is required. Add it to your .env file.");
   process.exit(1);
 }
 
@@ -48,13 +48,13 @@ if (!SUPERVISOR_EMAIL) {
       createdAt:    new Date().toISOString(),
     });
 
-    console.log("✅  Supervisor account created successfully!");
+    console.log("Supervisor account created successfully!");
     console.log(`   UID:      ${userRecord.uid}`);
     console.log(`   Email:    ${SUPERVISOR_EMAIL}`);
     console.log(`   Hospital: ${HOSPITAL_NAME}`);
     process.exit(0);
   } catch (err) {
-    console.error("❌  Error creating supervisor:", err.message);
+    console.error("Error creating supervisor:", err.message);
     process.exit(1);
   }
 })();

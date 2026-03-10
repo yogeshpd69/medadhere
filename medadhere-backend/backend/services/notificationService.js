@@ -83,7 +83,7 @@ const notifyDoseReminder = async ({ nurseDoc, patientName, medicineName, minutes
   await sendPushNotification({
     targetUserId: nurseDoc.id,
     fcmToken: nurseDoc.fcmToken || null,
-    title: "⏰ Medication Reminder",
+    title: "Medication Reminder",
     body: t("notification.reminder", { patientName, medicineName, minutes }),
     data: { type: "DOSE_REMINDER", patientName, medicineName },
   });
@@ -97,7 +97,7 @@ const notifyOverdue = async ({ nurseDoc, patientName, medicineName, t }) => {
   await sendPushNotification({
     targetUserId: nurseDoc.id,
     fcmToken: nurseDoc.fcmToken || null,
-    title: "🚨 Overdue Dose Alert",
+    title: "Overdue Dose Alert",
     body: t("notification.overdue", { patientName, medicineName }),
     data: { type: "OVERDUE_ALERT", patientName, medicineName },
   });
@@ -111,7 +111,7 @@ const notifyDoseConfirmed = async ({ patientDoc, medicineName, t }) => {
   await sendPushNotification({
     targetUserId: patientDoc.id,
     fcmToken: patientDoc.fcmToken || null,
-    title: "✅ Dose Confirmed",
+    title: "Dose Confirmed",
     body: t("notification.dose_confirmed", { medicineName }),
     data: { type: "DOSE_CONFIRMED", medicineName },
   });

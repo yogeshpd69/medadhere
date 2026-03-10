@@ -1,4 +1,4 @@
-# 🔥 MedAdhere — Firebase Schema & Setup Guide
+# MedAdhere — Firebase Schema & Setup Guide
 
 This document describes **every Firestore collection**, its document fields, Firebase Auth setup, FCM configuration, and the `.env` values you need to fill in.
 

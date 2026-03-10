@@ -80,8 +80,20 @@ class _LandingScreenState extends State<LandingScreen> with TickerProviderStateM
               Positioned(
                 top: 12,
                 right: 16,
-                child: GestureDetector(
-                  onTap: () => locale.toggle(),
+                child: InkWell(
+                  onTap: () {
+                    locale.toggle();
+                    // Provide a small feedback
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(locale.lang == 'ne' ? 'भाषा परिवर्तन गरियो' : 'Language changed'),
+                        duration: const Duration(seconds: 1),
+                        behavior: SnackBarBehavior.floating,
+                        width: 200,
+                      ),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(20),
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     decoration: BoxDecoration(
@@ -94,7 +106,10 @@ class _LandingScreenState extends State<LandingScreen> with TickerProviderStateM
                       children: [
                         const Icon(Icons.language, color: Colors.white, size: 18),
                         const SizedBox(width: 6),
-                        Text(t('lang.current'), style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+                        Text(
+                          t('lang.current'),
+                          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
                       ],
                     ),
                   ),

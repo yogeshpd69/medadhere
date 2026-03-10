@@ -1,11 +1,11 @@
-# 🏥 Cloud-Based Medication Adherence Monitoring System
+# Cloud-Based Medication Adherence Monitoring System
 ## Backend API Reference — v1.0.0
 **Stack:** Node.js · Express · Firebase (Auth + Firestore + Storage + FCM)
 **Languages:** English (`en`) · Nepali (`ne`) via `Accept-Language` header
 
 ---
 
-## 🚀 Getting Started
+## Getting Started
 
 ### 1. Prerequisites
 - Node.js v18+
@@ -49,7 +49,7 @@ Then, open your browser and navigate to `http://localhost:3000` to view the Supe
 
 ---
 
-## 🌐 Language Support
+## Language Support
 Send `Accept-Language` header with every request:
 | Header Value | Language |
 |---|---|
@@ -58,7 +58,7 @@ Send `Accept-Language` header with every request:
 
 ---
 
-## 🔐 Authentication
+## Authentication
 
 ### Login (Nurse / Patient only)
 Supervisor logs in directly via Firebase Auth on the web portal.
@@ -88,7 +88,7 @@ Body: { refreshToken }
 
 ---
 
-## 👔 Supervisor Routes
+## Supervisor Routes
 > All routes require: `Authorization: Bearer <supervisorIdToken>`
 
 ### Nurse Management
@@ -181,7 +181,7 @@ Body: { refreshToken }
 
 ---
 
-## 👩‍⚕️ Nurse Routes
+## Nurse Routes
 > All routes require: `Authorization: Bearer <nurseIdToken>`
 
 | Method | Endpoint | Description |
@@ -210,7 +210,7 @@ Body: { refreshToken }
 
 ---
 
-## 🧑‍🦽 Patient Routes
+## Patient Routes
 > All routes require: `Authorization: Bearer <patientIdToken>`
 
 | Method | Endpoint | Description |
@@ -243,7 +243,7 @@ Body: { refreshToken }
 
 ---
 
-## 🔔 Push Notification Types
+## Push Notification Types
 | Type | Sent To | Trigger |
 |---|---|---|
 | `DOSE_REMINDER` | Nurse | X mins before scheduled dose |
@@ -255,7 +255,7 @@ Body: { refreshToken }
 
 ---
 
-## 🗄️ Firestore Collections
+## Firestore Collections
 | Collection | Purpose |
 |---|---|
 | `supervisors` | One supervisor per hospital |
@@ -271,13 +271,13 @@ Body: { refreshToken }
 
 ---
 
-## ⚙️ Environment Variables
+## Environment Variables
 | Variable | Required | Description |
 |---|---|---|
 | `PORT` | No | Server port (default 5000) |
-| `FIREBASE_SERVICE_ACCOUNT_PATH` | ✅ | Path to serviceAccountKey.json |
+| `FIREBASE_SERVICE_ACCOUNT_PATH` | Yes | Path to serviceAccountKey.json |
 | `FIREBASE_WEB_API_KEY` | Recommended | For server-side password verification |
-| `ANTHROPIC_API_KEY` | ✅ | Claude AI for patient chatbot |
+| `ANTHROPIC_API_KEY` | Yes | Claude AI for patient chatbot |
 | `DOSE_REMINDER_MINUTES_BEFORE` | No | Minutes before dose to notify (default 30) |
 | `OVERDUE_ALERT_MINUTES_AFTER` | No | Minutes after due time to fire alert (default 15) |
 

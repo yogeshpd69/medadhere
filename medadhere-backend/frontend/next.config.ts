@@ -5,7 +5,11 @@ const nextConfig: NextConfig = {
     turbopack: {
       root: ".",
     },
-  } as any, // Cast as any because some Next versions might have typescript definition issues for newer experimental fields
+  } as any, // eslint-disable-line @typescript-eslint/no-explicit-any
+  devIndicators: {
+    appIsrStatus: false,
+    buildActivity: false,
+  } as any,
 };
 
 export default nextConfig;
