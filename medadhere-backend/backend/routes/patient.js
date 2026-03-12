@@ -24,5 +24,8 @@ router.patch("/notifications/:notifId/read",    ctrl.markNotificationRead);
 // ─── Health Chatbot (Claude AI) ───────────────────────────────
 router.post("/chatbot", ctrl.chatWithBot);
 
+// ─── Emergency SOS ────────────────────────────────────────────
+router.post("/emergency", ctrl.triggerEmergency);
+
 module.exports = router;
 

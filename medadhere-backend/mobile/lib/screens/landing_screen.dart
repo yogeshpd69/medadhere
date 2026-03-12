@@ -163,14 +163,18 @@ class _LandingScreenState extends State<LandingScreen> with TickerProviderStateM
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Flexible(child: SlideTransition(position: _slideNurse, child: _buildRoleCard('nurse', t))),
-                                const SizedBox(width: 24),
+                                const SizedBox(width: 16),
+                                Flexible(child: SlideTransition(position: _slideNurse, child: _buildRoleCard('doctor', t))),
+                                const SizedBox(width: 16),
                                 Flexible(child: SlideTransition(position: _slidePatient, child: _buildRoleCard('patient', t))),
                               ],
                             )
                           : Column(
                               children: [
                                 SlideTransition(position: _slideNurse, child: _buildRoleCard('nurse', t)),
-                                const SizedBox(height: 20),
+                                const SizedBox(height: 16),
+                                SlideTransition(position: _slideNurse, child: _buildRoleCard('doctor', t)),
+                                const SizedBox(height: 16),
                                 SlideTransition(position: _slidePatient, child: _buildRoleCard('patient', t)),
                               ],
                             ),
@@ -187,10 +191,14 @@ class _LandingScreenState extends State<LandingScreen> with TickerProviderStateM
 
   Widget _buildRoleCard(String role, String Function(String) t) {
     final isNurse = role == 'nurse';
-    final color = isNurse ? Colors.indigo : Colors.teal;
-    final icon = isNurse ? Icons.assignment_ind_rounded : Icons.favorite_rounded;
-    final title = isNurse ? t('landing.nurse') : t('landing.patient');
-    final subtitle = isNurse ? t('landing.nurse_desc') : t('landing.patient_desc');
+    final isDoctor = role == 'doctor';
+    final color = isNurse ? Colors.indigo : (isDoctor ? Colors.deepOrange : Colors.teal);
+    final icon = isNurse 
+        ? Icons.assignment_ind_rounded 
+        : (isDoctor ? Icons.medical_services_rounded : Icons.favorite_rounded);
+    
+    final title = isNurse ? t('landing.nurse') : (isDoctor ? t('landing.doctor') : t('landing.patient'));
+    final subtitle = isNurse ? t('landing.nurse_desc') : (isDoctor ? t('landing.doctor_desc') : t('landing.patient_desc'));
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,

@@ -1,12 +1,86 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import '../../main.dart';
+import '../../api_config.dart';
+import '../../services/auth_service.dart';
 
-class ScheduleTab extends StatelessWidget {
+class ScheduleTab extends StatefulWidget {
   const ScheduleTab({super.key});
+
+  @override
+  State<ScheduleTab> createState() => _ScheduleTabState();
+}
+
+class _ScheduleTabState extends State<ScheduleTab> {
+  bool _loading = true;
+  double _adherenceRate = 0;
+  int _totalDoses = 0;
+  int _takenDoses = 0;
+  List<Map<String, dynamic>> _meds = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchData();
+  }
+
+  Future<void> _fetchData() async {
+    final token = await AuthService.getToken();
+    if (token == null) return;
+
+    try {
+      // Fetch patient's own schedule
+      final schedRes = await http.get(
+        Uri.parse('${ApiConfig.baseUrl}/patient/schedules'),
+        headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+      );
+
+      if (schedRes.statusCode == 200) {
+        final data = jsonDecode(schedRes.body);
+        final schedules = data['schedules'] ?? [];
+        final List<Map<String, dynamic>> meds = [];
+        int taken = 0;
+        int total = 0;
+
+        for (final sched in schedules) {
+          for (final dose in (sched['doses'] ?? [])) {
+            total++;
+            final isTaken = dose['status'] == 'taken';
+            if (isTaken) taken++;
+            meds.add({
+              'name': dose['medicineName'] ?? 'Unknown',
+              'dose': dose['dosage'] ?? '',
+              'time': dose['scheduledAt']?.toString().split('T').last.substring(0, 5) ?? '--:--',
+              'instructions': dose['instructions'] ?? '',
+              'taken': isTaken,
+            });
+          }
+        }
+
+        if (mounted) {
+          setState(() {
+            _meds = meds;
+            _totalDoses = total;
+            _takenDoses = taken;
+            _adherenceRate = total > 0 ? (taken / total) * 100 : 0;
+            _loading = false;
+          });
+        }
+      }
+    } catch (e) {
+      print('Error fetching schedule: $e');
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = LocaleProvider.of(context).t;
+
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -26,9 +100,12 @@ class ScheduleTab extends StatelessWidget {
                   children: [
                     Text(t('schedule.adherence'), style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 13)),
                     const SizedBox(height: 8),
-                    const Text('94%', style: TextStyle(color: Colors.white, fontSize: 40, fontWeight: FontWeight.bold)),
+                    Text('${_adherenceRate.toStringAsFixed(0)}%', style: const TextStyle(color: Colors.white, fontSize: 40, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 4),
-                    Text(t('schedule.great_job'), style: const TextStyle(color: Colors.white, fontSize: 14)),
+                    Text(
+                      _adherenceRate >= 90 ? t('schedule.great_job') : (_adherenceRate >= 70 ? 'Keep it up!' : 'Needs improvement'),
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                    ),
                   ],
                 ),
               ),
@@ -41,13 +118,13 @@ class ScheduleTab extends StatelessWidget {
                     SizedBox(
                       width: 80, height: 80,
                       child: CircularProgressIndicator(
-                        value: 0.94,
+                        value: _adherenceRate / 100,
                         strokeWidth: 8,
                         backgroundColor: Colors.white24,
                         valueColor: const AlwaysStoppedAnimation<Color>(Colors.greenAccent),
                       ),
                     ),
-                    const Icon(Icons.trending_up, color: Colors.white, size: 28),
+                    Icon(_adherenceRate >= 70 ? Icons.trending_up : Icons.trending_down, color: Colors.white, size: 28),
                   ],
                 ),
               ),
@@ -60,41 +137,15 @@ class ScheduleTab extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(t('schedule.today_meds'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            Text('3 ${t('schedule.total')}', style: TextStyle(fontSize: 13, color: Colors.grey.shade500)),
+            Text('$_totalDoses ${t('schedule.total')}', style: TextStyle(fontSize: 13, color: Colors.grey.shade500)),
           ],
         ),
         const SizedBox(height: 16),
 
-        _medCard('Metformin', '500mg', '08:00 AM', t('schedule.after_breakfast'), true, t),
-        _medCard('Amlodipine', '5mg', '08:00 AM', t('schedule.with_water'), true, t),
-        _medCard('Insulin', '10 units', '08:00 PM', t('schedule.before_dinner'), false, t),
+        if (_meds.isEmpty)
+          Center(child: Text('No medications scheduled.', style: TextStyle(color: Colors.grey.shade500))),
 
-        const SizedBox(height: 24),
-
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.grey.shade50,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: Colors.grey.shade200),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.calendar_today, color: Colors.grey.shade400),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(t('schedule.tomorrow'), style: TextStyle(fontWeight: FontWeight.w600, color: Colors.grey.shade700)),
-                    Text('3 ${t('schedule.meds_scheduled')}', style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
-                  ],
-                ),
-              ),
-              Icon(Icons.chevron_right, color: Colors.grey.shade400),
-            ],
-          ),
-        ),
+        ..._meds.map((m) => _medCard(m['name'], m['dose'], m['time'], m['instructions'], m['taken'], t)),
       ],
     );
   }
@@ -129,7 +180,7 @@ class ScheduleTab extends StatelessWidget {
                 children: [
                   Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                   const SizedBox(height: 2),
-                  Text('$dose • $instruction', style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
+                  Text('$dose ${instruction.isNotEmpty ? "- $instruction" : ""}', style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
                   const SizedBox(height: 6),
                   Row(
                     children: [

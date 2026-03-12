@@ -1,9 +1,67 @@
 const { db, auth, COLLECTIONS } = require("../../config/firebase");
 const { asyncHandler } = require("../../middleware/errorHandler");
+const bcrypt = require("bcryptjs");
 const {
   notifyNewAssignment,
   notifyReassignment,
 } = require("../../services/notificationService");
+
+// GET /supervisor/profile → Get own profile info
+const getProfile = asyncHandler(async (req, res) => {
+  const snap = await db.collection(COLLECTIONS.SUPERVISORS).doc(req.user.uid).get();
+  if (!snap.exists) return res.status(404).json({ message: "Supervisor not found" });
+  res.json({ supervisor: { uid: snap.id, ...snap.data() } });
+});
+
+// ─── DOCTOR MANAGEMENT ─────────────────────────────────────────
+
+// POST /supervisor/doctors  → Create a doctor account
+const createDoctor = asyncHandler(async (req, res) => {
+  const t = req.t;
+  const { fullName, doctorId, email, phone, specialty, password, preferredLang } = req.body;
+
+  // Hash password for custom JWT auth
+  const passwordHash = await bcrypt.hash(password, 10);
+
+  const docRef = db.collection(COLLECTIONS.DOCTORS).doc(); // Auto-generate UID
+  const uid = docRef.id;
+
+  await docRef.set({
+    uid,
+    doctorId,
+    fullName,
+    email: email || null,
+    phone: phone || null,
+    specialty,
+    passwordHash,
+    role: "doctor",
+    preferredLang: preferredLang || "en",
+    active: true,
+    fcmToken: null,
+    createdAt: new Date().toISOString(),
+  });
+
+  res.status(201).json({ message: t("doctor.created") || "Doctor created successfully", uid });
+});
+
+// PATCH /supervisor/doctors/:uid  → Edit a doctor account
+const updateDoctor = asyncHandler(async (req, res) => {
+  const t = req.t;
+  const { uid } = req.params;
+  const allowed = ["fullName", "email", "phone", "specialty", "active", "preferredLang"];
+  const updates = {};
+  allowed.forEach((k) => { if (req.body[k] !== undefined) updates[k] = req.body[k]; });
+
+  await db.collection(COLLECTIONS.DOCTORS).doc(uid).update(updates);
+  res.json({ message: t("doctor.updated") || "Doctor updated successfully" });
+});
+
+// GET /supervisor/doctors  → Get all doctors
+const getDoctors = asyncHandler(async (req, res) => {
+  const snap = await db.collection(COLLECTIONS.DOCTORS).get();
+  const doctors = snap.docs.map(doc => ({ uid: doc.id, ...doc.data() }));
+  res.json({ doctors });
+});
 
 // ─── NURSE MANAGEMENT ─────────────────────────────────────────
 
@@ -12,24 +70,21 @@ const createNurse = asyncHandler(async (req, res) => {
   const t = req.t;
   const { fullName, nurseId, email, phone, department, password, preferredLang } = req.body;
 
-  // Create Firebase Auth user
-  const userRecord = await auth.createUser({
-    email: email || `${nurseId}@medadhere.internal`,
-    password,
-    displayName: fullName,
-  });
+  // Hash password for custom JWT auth
+  const passwordHash = await bcrypt.hash(password, 10);
 
-  // Set custom claim: role = nurse
-  await auth.setCustomUserClaims(userRecord.uid, { role: "nurse" });
+  // Save nurse profile to Firestore (No longer creating Firebase Auth user)
+  const docRef = db.collection(COLLECTIONS.NURSES).doc(); // Auto-generate UID
+  const uid = docRef.id;
 
-  // Save nurse profile to Firestore
-  await db.collection(COLLECTIONS.NURSES).doc(userRecord.uid).set({
-    uid: userRecord.uid,
+  await docRef.set({
+    uid,
     nurseId,
     fullName,
     email: email || null,
     phone,
     department,
+    passwordHash,
     role: "nurse",
     preferredLang: preferredLang || "en",
     active: true,
@@ -37,7 +92,7 @@ const createNurse = asyncHandler(async (req, res) => {
     createdAt: new Date().toISOString(),
   });
 
-  res.status(201).json({ message: t("nurse.created"), uid: userRecord.uid });
+  res.status(201).json({ message: t("nurse.created"), uid });
 });
 
 // PATCH /supervisor/nurses/:uid  → Edit a nurse account
@@ -52,6 +107,13 @@ const updateNurse = asyncHandler(async (req, res) => {
   res.json({ message: t("nurse.updated") });
 });
 
+// GET /supervisor/nurses  → Get all nurses
+const getNurses = asyncHandler(async (req, res) => {
+  const snap = await db.collection(COLLECTIONS.NURSES).get();
+  const nurses = snap.docs.map(doc => ({ uid: doc.id, ...doc.data() }));
+  res.json({ nurses });
+});
+
 // ─── PATIENT MANAGEMENT ───────────────────────────────────────
 
 // POST /supervisor/patients  → Create a patient account
@@ -64,16 +126,14 @@ const createPatient = asyncHandler(async (req, res) => {
     password, preferredLang,
   } = req.body;
 
-  const userRecord = await auth.createUser({
-    email: email || `${patientId}@medadhere.internal`,
-    password,
-    displayName: fullName,
-  });
+  // Hash password for custom JWT auth
+  const passwordHash = await bcrypt.hash(password, 10);
 
-  await auth.setCustomUserClaims(userRecord.uid, { role: "patient" });
+  const docRef = db.collection(COLLECTIONS.PATIENTS).doc(); // Auto-generate UID
+  const uid = docRef.id;
 
-  await db.collection(COLLECTIONS.PATIENTS).doc(userRecord.uid).set({
-    uid: userRecord.uid,
+  await docRef.set({
+    uid,
     patientId,
     fullName,
     dob,
@@ -85,6 +145,7 @@ const createPatient = asyncHandler(async (req, res) => {
     bloodGroup,
     medicalHistory,
     diagnosedDiseases,   // array of strings
+    passwordHash,
     role: "patient",
     preferredLang: preferredLang || "en",
     active: true,
@@ -92,7 +153,7 @@ const createPatient = asyncHandler(async (req, res) => {
     createdAt: new Date().toISOString(),
   });
 
-  res.status(201).json({ message: t("patient.created"), uid: userRecord.uid });
+  res.status(201).json({ message: t("patient.created"), uid });
 });
 
 // PATCH /supervisor/patients/:uid  → Edit patient details
@@ -110,6 +171,13 @@ const updatePatient = asyncHandler(async (req, res) => {
 
   await db.collection(COLLECTIONS.PATIENTS).doc(uid).update(updates);
   res.json({ message: t("patient.updated") });
+});
+
+// GET /supervisor/patients  → Get all patients
+const getPatients = asyncHandler(async (req, res) => {
+  const snap = await db.collection(COLLECTIONS.PATIENTS).get();
+  const patients = snap.docs.map(doc => ({ uid: doc.id, ...doc.data() }));
+  res.json({ patients });
 });
 
 // PATCH /supervisor/patients/:uid/deactivate  → Discharge patient
@@ -307,8 +375,36 @@ const getOverview = asyncHandler(async (req, res) => {
     .where("active", "==", true)
     .get();
 
-  const overview = assignSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  res.json({ assignments: overview });
+  const assignments = assignSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+  // Collect unique nurse/patient IDs to batch fetch their real names
+  const nurseIds = [...new Set(assignments.map(a => a.nurseId))];
+  const patientIds = [...new Set(assignments.map(a => a.patientId))];
+
+  // Map to store names
+  const nurseMap = {};
+  const patientMap = {};
+
+  if (nurseIds.length > 0 || patientIds.length > 0) {
+    const [nurseDocs, patientDocs] = await Promise.all([
+      nurseIds.length ? Promise.all(nurseIds.map(id => db.collection(COLLECTIONS.NURSES).doc(id).get())) : [],
+      patientIds.length ? Promise.all(patientIds.map(id => db.collection(COLLECTIONS.PATIENTS).doc(id).get())) : []
+    ]);
+
+    nurseDocs.forEach(doc => { if (doc.exists) nurseMap[doc.id] = doc.data().fullName; });
+    patientDocs.forEach(doc => { if (doc.exists) patientMap[doc.id] = doc.data().fullName; });
+  }
+
+  // Enrich assignment array with valid human-readable names
+  const enrichedAssignments = assignments.map(a => ({
+    ...a,
+    nurseName: nurseMap[a.nurseId] || a.nurseId,
+    patientName: patientMap[a.patientId] || a.patientId,
+  }));
+
+  // Fetch pending doses or something similar to get an overview of actual adherece.
+  // For the moment, we just count the active arrays
+  res.json({ assignments: enrichedAssignments });
 });
 
 // GET /supervisor/schedules  → All active schedules
@@ -350,8 +446,10 @@ const getAdherenceReport = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
-  createNurse, updateNurse,
-  createPatient, updatePatient, deactivatePatient,
+  getProfile,
+  createDoctor, updateDoctor, getDoctors,
+  createNurse, updateNurse, getNurses,
+  createPatient, updatePatient, deactivatePatient, getPatients,
   assignNurseToPatient, reassignNurse,
   createSchedule, updateSchedule,
   getOverview, getAllSchedules, getAdherenceReport,

@@ -5,6 +5,15 @@ const { v4: uuidv4 } = require("uuid");
 
 const VALID_STATUSES = ["taken", "delayed", "missed", "skipped"];
 
+// GET /nurse/profile → Get own profile info
+const getProfile = asyncHandler(async (req, res) => {
+  const snap = await db.collection(COLLECTIONS.NURSES).doc(req.user.uid).get();
+  if (!snap.exists) return res.status(404).json({ message: "Nurse not found" });
+  
+  const { passwordHash, refreshToken, ...safeData } = snap.data();
+  res.json({ nurse: { uid: snap.id, ...safeData } });
+});
+
 // PATCH /nurse/profile  → Update own profile
 const updateProfile = asyncHandler(async (req, res) => {
   const t = req.t;
@@ -148,7 +157,7 @@ const getTodayPending = asyncHandler(async (req, res) => {
 // POST /nurse/doses/log  → Log a dose event
 const logDose = asyncHandler(async (req, res) => {
   const t = req.t;
-  const { scheduleId, doseId, patientId, status, note } = req.body;
+  const { scheduleId, doseId, patientId, status, note, temperature, heartRate, bloodPressure } = req.body;
 
   if (!VALID_STATUSES.includes(status)) {
     return res.status(400).json({ message: t("dose.invalid_status") });
@@ -198,6 +207,9 @@ const logDose = asyncHandler(async (req, res) => {
     loggedAt: new Date().toISOString(),
     status,
     note: note || null,
+    temperature: temperature || null,
+    heartRate: heartRate || null,
+    bloodPressure: bloodPressure || null,
   });
 
   // If there's a clinical note, save it separately too
@@ -297,6 +309,7 @@ const getNotifications = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
+  getProfile,
   updateProfile,
   getMyPatients,
   getPatientInfo,

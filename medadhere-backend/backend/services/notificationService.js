@@ -117,6 +117,25 @@ const notifyDoseConfirmed = async ({ patientDoc, medicineName, t }) => {
   });
 };
 
+// ─────────────────────────────────────────────────────────────
+// notifyEmergency
+// Sent to staff when a patient triggers an SOS alert.
+// ─────────────────────────────────────────────────────────────
+const notifyEmergency = async ({ staffDoc, patientName, patientLocation, t }) => {
+  await sendPushNotification({
+    targetUserId: staffDoc.id,
+    fcmToken: staffDoc.fcmToken || null,
+    title: "🚨 EMERGENCY ALERT",
+    body: `${patientName} at ${patientLocation} needs immediate assistance!`,
+    data: { 
+      type: "EMERGENCY_SOS", 
+      patientName, 
+      patientLocation,
+      critical: "true" 
+    },
+  });
+};
+
 module.exports = {
   sendPushNotification,
   notifyNewAssignment,
@@ -124,5 +143,6 @@ module.exports = {
   notifyDoseReminder,
   notifyOverdue,
   notifyDoseConfirmed,
+  notifyEmergency,
 };
 

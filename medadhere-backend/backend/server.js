@@ -16,12 +16,15 @@ const supervisorRoutes = require("./routes/supervisor");
 const nurseRoutes = require("./routes/nurse");
 const patientRoutes = require("./routes/patient");
 const reportRoutes = require("./routes/reports");
+const doctorRoutes = require("./routes/doctor");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
 // ─── Security & Parsing Middleware ────────────────────────────
-app.use(helmet());
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: "cross-origin" }
+}));
 app.use(cors({
   origin: "*",                // tighten this to your Flutter app origin in production
   methods: ["GET", "POST", "PATCH", "DELETE"],
@@ -37,12 +40,20 @@ app.use(morgan("dev"));
 app.use(languageMiddleware);
 
 // ─── Health Check ─────────────────────────────────────────────
-app.get("/health", (req, res) => {
+app.get(["/", "/health"], (req, res) => {
   res.json({
     status: "ok",
+    message: "MedAdhere Backend API is running",
     app: "Cloud-Based Medication Adherence Monitoring System",
     version: "1.0.0",
     timestamp: new Date().toISOString(),
+    endpoints: {
+      auth: "/auth",
+      supervisor: "/supervisor",
+      nurse: "/nurse",
+      patient: "/patient",
+      reports: "/reports"
+    }
   });
 });
 
@@ -52,6 +63,7 @@ app.use("/supervisor", supervisorRoutes);
 app.use("/nurse", nurseRoutes);
 app.use("/patient", patientRoutes);
 app.use("/reports", reportRoutes);
+app.use("/doctor", doctorRoutes);
 
 // ─── 404 Handler ─────────────────────────────────────────────
 app.use((req, res) => {

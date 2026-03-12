@@ -27,10 +27,8 @@ export default function ReportsPage() {
 
             <div className="mt-4">
                 <h3 className="font-semibold text-lg mb-4">Recent Uploads</h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    <DocCard type="Lab Report" name="Blood Test Results - Ram Bahadur" date="Today, 09:42 AM" />
-                    <DocCard type="Billing" name="Discharge Summary - Hari" date="Yesterday, 04:15 PM" />
-                    <DocCard type="Image" name="X-Ray Scan - Gita" date="Oct 24, 11:30 AM" />
+                <div className="text-center py-12 text-muted-foreground italic border rounded-lg bg-slate-50 border-dashed mt-2">
+                    No reports uploaded yet.
                 </div>
             </div>
         </div>

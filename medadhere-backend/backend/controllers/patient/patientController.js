@@ -1,6 +1,7 @@
 const { db, COLLECTIONS } = require("../../config/firebase");
 const { asyncHandler } = require("../../middleware/errorHandler");
 const { askHealthChatbot } = require("../../services/chatbotService");
+const { notifyEmergency } = require("../../services/notificationService");
 
 // PATCH /patient/profile  → Update own profile (limited fields)
 const updateProfile = asyncHandler(async (req, res) => {
@@ -151,6 +152,68 @@ const chatWithBot = asyncHandler(async (req, res) => {
   }
 });
 
+// POST /patient/emergency  → Trigger SOS alert
+const triggerEmergency = asyncHandler(async (req, res) => {
+  const t = req.t;
+  const patientUid = req.user.uid;
+
+  // 1. Get patient details
+  const patientSnap = await db.collection(COLLECTIONS.PATIENTS).doc(patientUid).get();
+  if (!patientSnap.exists) return res.status(404).json({ message: "Patient not found" });
+  const patient = patientSnap.data();
+
+  // 2. Find all active assignments for this patient to get Nurses
+  const assignSnap = await db
+    .collection(COLLECTIONS.ASSIGNMENTS)
+    .where("patientId", "==", patientUid)
+    .where("active", "==", true)
+    .get();
+
+  const nurseIds = assignSnap.docs.map(d => d.data().nurseId);
+
+  // 3. Find doctors (typically doctors aren't in 'assignments' but linked via Cardex or global)
+  // For now, let's notify all doctors or those who created active schedules for this patient
+  const schedSnap = await db
+    .collection(COLLECTIONS.SCHEDULES)
+    .where("patientId", "==", patientUid)
+    .where("active", "==", true)
+    .get();
+  
+  const doctorIds = [...new Set(schedSnap.docs.map(d => d.data().createdBy))];
+
+  // 4. Notify everyone
+  const staffToNotify = [...new Set([...nurseIds, ...doctorIds])];
+  
+  for (const staffId of staffToNotify) {
+    // Try nurse collection first
+    let staffSnap = await db.collection(COLLECTIONS.NURSES).doc(staffId).get();
+    if (!staffSnap.exists) {
+      // Then supervisors (who act as doctors in many flows)
+      staffSnap = await db.collection(COLLECTIONS.SUPERVISORS).doc(staffId).get();
+    }
+
+    if (staffSnap.exists) {
+      const staffData = staffSnap.data();
+      await notifyEmergency({
+        staffDoc: { id: staffId, ...staffData },
+        patientName: patient.fullName,
+        patientLocation: patient.location || "Hospital Ward", // Fallback if no location
+        t
+      });
+    }
+  }
+
+  // 5. Log the emergency
+  await db.collection("emergencyAlerts").add({
+    patientId: patientUid,
+    patientName: patient.fullName,
+    triggeredAt: new Date().toISOString(),
+    status: "active",
+  });
+
+  res.json({ message: "Emergency alert sent to all medical staff." });
+});
+
 module.exports = {
   updateProfile,
   getProfile,
@@ -160,5 +223,6 @@ module.exports = {
   getNotifications,
   markNotificationRead,
   chatWithBot,
+  triggerEmergency,
 };
 

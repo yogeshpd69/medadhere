@@ -6,11 +6,21 @@ const ctrl = require("../controllers/supervisor/supervisorController");
 // All supervisor routes require a valid token with role = "supervisor"
 router.use(verifyToken, requireRole("supervisor"));
 
+// ─── Profile ──────────────────────────────────────────────────
+router.get("/profile", ctrl.getProfile);
+
+// ─── Doctor Management ────────────────────────────────────────
+router.get("/doctors",           ctrl.getDoctors);
+router.post("/doctors",          ctrl.createDoctor);
+router.patch("/doctors/:uid",    ctrl.updateDoctor);
+
 // ─── Nurse Management ─────────────────────────────────────────
+router.get("/nurses",            ctrl.getNurses);
 router.post("/nurses",           ctrl.createNurse);
 router.patch("/nurses/:uid",     ctrl.updateNurse);
 
 // ─── Patient Management ───────────────────────────────────────
+router.get("/patients",                        ctrl.getPatients);
 router.post("/patients",                       ctrl.createPatient);
 router.patch("/patients/:uid",                 ctrl.updatePatient);
 router.patch("/patients/:uid/deactivate",      ctrl.deactivatePatient);

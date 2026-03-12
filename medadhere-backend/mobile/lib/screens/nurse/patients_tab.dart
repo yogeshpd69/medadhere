@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../main.dart';
+import '../shared/patient_cardex_screen.dart';
 
 class PatientsTab extends StatelessWidget {
   const PatientsTab({super.key});
@@ -60,7 +61,18 @@ class PatientsTab extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: () => _showPatientSchedule(context, p, t),
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => PatientCardexScreen(
+                patientId: p.id,
+                patientName: p.name,
+                location: p.location,
+              ),
+            ),
+          );
+        },
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(
@@ -98,56 +110,6 @@ class PatientsTab extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  void _showPatientSchedule(BuildContext context, _Patient p, String Function(String) t) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => DraggableScrollableSheet(
-        initialChildSize: 0.6,
-        maxChildSize: 0.9,
-        minChildSize: 0.4,
-        expand: false,
-        builder: (_, scrollCtrl) => ListView(
-          controller: scrollCtrl,
-          padding: const EdgeInsets.all(24),
-          children: [
-            Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)))),
-            const SizedBox(height: 20),
-            Text(p.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-            Text('${p.id} • ${p.location}', style: TextStyle(color: Colors.grey.shade600)),
-            const SizedBox(height: 24),
-            Text(t('nurse.pending_doses'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.indigo)),
-            const SizedBox(height: 12),
-            ...List.generate(p.pendingDoses, (i) => Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(color: Colors.orange.shade50, borderRadius: BorderRadius.circular(10)),
-                  child: Icon(Icons.medication_rounded, color: Colors.orange.shade700),
-                ),
-                title: Text('${t('nurse.medication')} ${i + 1}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: Text(t('nurse.dose_due')),
-                trailing: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green, foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  ),
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${t('nurse.dose_logged')} ${p.name}'), backgroundColor: Colors.green));
-                  },
-                  child: Text(t('nurse.log'), style: const TextStyle(fontSize: 13)),
-                ),
-              ),
-            )),
-          ],
         ),
       ),
     );

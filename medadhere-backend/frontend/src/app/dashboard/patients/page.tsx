@@ -1,4 +1,73 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { supervisorApi } from "@/lib/api";
+import { useRouter } from "next/navigation";
+
 export default function PatientsPage() {
+    const [patients, setPatients] = useState<any[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [showModal, setShowModal] = useState(false);
+    const [adherenceMap, setAdherenceMap] = useState<Record<string, number>>({});
+    const router = useRouter();
+    const [formData, setFormData] = useState({
+        fullName: "",
+        patientId: "",
+        dob: "",
+        gender: "Male",
+        phone: "",
+        bloodGroup: "B+",
+        diagnosedDiseases: [] as string[],
+        password: "password123",
+    });
+
+    useEffect(() => {
+        fetchPatients();
+    }, []);
+
+    const fetchPatients = async () => {
+        try {
+            const data = await supervisorApi.getPatients();
+            setPatients(data.patients);
+        } catch (err) {
+            console.error("Failed to fetch patients", err);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    // Fetch adherence for each loaded patient
+    useEffect(() => {
+        if (patients.length === 0) return;
+        patients.forEach(async (p) => {
+            try {
+                const data = await supervisorApi.getPatientAdherence(p.uid);
+                setAdherenceMap(prev => ({ ...prev, [p.uid]: parseFloat(data.adherenceRate) || 0 }));
+            } catch { /* skip if no data */ }
+        });
+    }, [patients]);
+
+    const handleAddPatient = async (e: React.FormEvent) => {
+        e.preventDefault();
+        try {
+            await supervisorApi.addPatient(formData);
+            setShowModal(false);
+            fetchPatients();
+            setFormData({
+                fullName: "",
+                patientId: "",
+                dob: "",
+                gender: "Male",
+                phone: "",
+                bloodGroup: "B+",
+                diagnosedDiseases: [],
+                password: "password123",
+            });
+        } catch (err) {
+            alert("Failed to admit patient");
+        }
+    };
+
     return (
         <div className="flex flex-col gap-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -6,28 +75,56 @@ export default function PatientsPage() {
                     <h1 className="text-3xl font-bold tracking-tight">Patient Registry</h1>
                     <p className="text-muted-foreground mt-1">Manage patients, assignments, and adherence reports.</p>
                 </div>
-                <button className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 h-10 px-4 py-2 bg-foreground text-background shadow-sm hover:opacity-90">
+                <button 
+                    onClick={() => setShowModal(true)}
+                    className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 h-10 px-4 py-2 bg-foreground text-background shadow-sm hover:opacity-90">
                     <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" /></svg>
                     Admit Patient
                 </button>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                <PatientCard name="Ram Bahadur Thapa" id="P001" age={45} blood="B+" condition="Type 2 Diabetes" status="Critical" adherence={82} />
-                <PatientCard name="Gita Sharma" id="P002" age={62} blood="A-" condition="Hypertension" status="Stable" adherence={95} />
-                <PatientCard name="Hari Krishna" id="P003" age={28} blood="O+" condition="Asthma" status="Stable" adherence={100} />
-                <PatientCard name="Suman Gurung" id="P004" age={51} blood="AB+" condition="Post-Surgery" status="Critical" adherence={40} />
+                {loading ? (
+                    <div className="col-span-full py-12 text-center text-muted-foreground italic">Loading patients...</div>
+                ) : patients.length === 0 ? (
+                    <div className="col-span-full py-12 text-center text-muted-foreground italic">No patients registered yet.</div>
+                ) : (
+                    patients.map((p) => (
+                        <PatientCard 
+                            key={p.uid} 
+                            uid={p.uid}
+                            name={p.fullName} 
+                            id={p.patientId} 
+                            age={new Date().getFullYear() - new Date(p.dob).getFullYear() || 0} 
+                            blood={p.bloodGroup} 
+                            condition={p.diagnosedDiseases?.join(", ") || "No records"} 
+                            status={p.active ? "Stable" : "Discharged"} 
+                            adherence={adherenceMap[p.uid] ?? 0}
+                            onSchedule={() => router.push("/dashboard/schedules")}
+                            onReports={() => router.push("/dashboard/reports")}
+                        />
+                    ))
+                )}
             </div>
+
+            <Modal isOpen={showModal} onClose={() => setShowModal(false)} title="Admit New Patient">
+                <AddPatientForm 
+                    formData={formData} 
+                    setFormData={setFormData} 
+                    onSubmit={handleAddPatient} 
+                    onCancel={() => setShowModal(false)} 
+                />
+            </Modal>
         </div>
     );
 }
 
-function PatientCard({ name, id, age, blood, condition, status, adherence }: { name: string, id: string, age: number, blood: string, condition: string, status: string, adherence: number }) {
+function PatientCard({ uid, name, id, age, blood, condition, status, adherence, onSchedule, onReports }: { uid: string, name: string, id: string, age: number, blood: string, condition: string, status: string, adherence: number, onSchedule: () => void, onReports: () => void }) {
     const isGood = adherence >= 90;
     const isWarn = adherence >= 70 && adherence < 90;
 
     return (
-        <div className="glass-card p-6 flex flex-col gap-4 group hover:shadow-2xl hover:shadow-teal-500/10 transition-all duration-300">
+        <div className="bg-white border border-border p-6 flex flex-col gap-4 rounded-2xl shadow-sm hover:shadow-md transition-all duration-300">
             <div className="flex justify-between items-start">
                 <div className="flex items-center gap-3">
                     <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center font-bold text-lg text-muted-foreground shadow-sm">
@@ -46,7 +143,7 @@ function PatientCard({ name, id, age, blood, condition, status, adherence }: { n
                 </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-y-2 gap-x-4 text-sm mt-2 p-3 rounded-lg bg-muted/40">
+            <div className="grid grid-cols-2 gap-y-2 gap-x-4 text-sm mt-2 p-3 rounded-lg bg-slate-50">
                 <div className="flex flex-col"><span className="text-muted-foreground text-xs">Age</span><span className="font-medium">{age} yrs</span></div>
                 <div className="flex flex-col"><span className="text-muted-foreground text-xs">Blood Group</span><span className="font-medium">{blood}</span></div>
                 <div className="flex flex-col col-span-2"><span className="text-muted-foreground text-xs">Diagnoses</span><span className="font-medium truncate">{condition}</span></div>
@@ -67,13 +164,67 @@ function PatientCard({ name, id, age, blood, condition, status, adherence }: { n
             </div>
 
             <div className="mt-4 pt-4 border-t border-border/50 flex gap-3">
-                <button className="flex-1 py-1.5 text-sm font-medium rounded-md bg-muted/50 hover:bg-muted text-foreground transition-colors">
+                <button onClick={onSchedule} className="flex-1 py-1.5 text-sm font-medium rounded-md bg-muted/50 hover:bg-muted text-foreground transition-colors">
                     Schedule
                 </button>
-                <button className="flex-1 py-1.5 text-sm font-medium rounded-md bg-muted/50 hover:bg-muted text-foreground transition-colors">
+                <button onClick={onReports} className="flex-1 py-1.5 text-sm font-medium rounded-md bg-muted/50 hover:bg-muted text-foreground transition-colors">
                     Reports
                 </button>
             </div>
         </div>
+    );
+}
+
+function Modal({ isOpen, onClose, title, children }: { isOpen: boolean, onClose: () => void, title: string, children: React.ReactNode }) {
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-in fade-in duration-300">
+            <div className="glass-card w-full max-w-md p-8 shadow-2xl relative animate-in zoom-in-95 duration-300">
+                <button onClick={onClose} className="absolute top-4 right-4 text-muted-foreground hover:text-foreground">
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
+                <h3 className="text-xl font-bold mb-6">{title}</h3>
+                {children}
+            </div>
+        </div>
+    );
+}
+
+function AddPatientForm({ formData, setFormData, onSubmit, onCancel }: any) {
+    const handleChange = (e: any) => {
+        setFormData({ ...formData, [e.target.name]: e.target.value });
+    };
+
+    return (
+        <form onSubmit={onSubmit} className="flex flex-col gap-4">
+            <div className="grid gap-2">
+                <label className="text-sm font-medium">Full Name</label>
+                <input name="fullName" value={formData.fullName} onChange={handleChange} required className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm" placeholder="Patient Name" />
+            </div>
+            <div className="grid gap-2">
+                <label className="text-sm font-medium">Patient ID</label>
+                <input name="patientId" value={formData.patientId} onChange={handleChange} required className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm" placeholder="P001" />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-2">
+                    <label className="text-sm font-medium">DOB</label>
+                    <input type="date" name="dob" value={formData.dob} onChange={handleChange} required className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm" />
+                </div>
+                <div className="grid gap-2">
+                    <label className="text-sm font-medium">Phone</label>
+                    <input name="phone" value={formData.phone} onChange={handleChange} required className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm" placeholder="98XXXXXXXX" />
+                </div>
+            </div>
+            <div className="grid gap-2">
+                <label className="text-sm font-medium">Blood Group</label>
+                <select name="bloodGroup" value={formData.bloodGroup} onChange={handleChange} className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm">
+                    {["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"].map(bg => <option key={bg}>{bg}</option>)}
+                </select>
+            </div>
+            <div className="flex gap-3 mt-4">
+                <button type="button" onClick={onCancel} className="flex-1 h-10 px-4 py-2 text-sm font-medium rounded-md border border-input hover:bg-muted transition-colors">Cancel</button>
+                <button type="submit" className="flex-1 h-10 px-4 py-2 text-sm font-medium rounded-md gradient-primary text-white shadow-lg shadow-teal-500/20">Admit Patient</button>
+            </div>
+        </form>
     );
 }

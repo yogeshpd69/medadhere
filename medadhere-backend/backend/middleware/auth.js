@@ -1,31 +1,66 @@
+const jwt = require("jsonwebtoken");
 const { auth, db, COLLECTIONS } = require("../config/firebase");
+
+const JWT_SECRET = process.env.JWT_SECRET || "fallback_secret";
 
 // ─────────────────────────────────────────────────────────────
 // verifyToken
-// Verifies Firebase ID token from Authorization header.
+// Verifies EITHER a custom JWT (Nurse/Patient) OR 
+// a Firebase ID token (Supervisor) from Authorization header.
 // Attaches decoded user + Firestore profile to req.user
 // ─────────────────────────────────────────────────────────────
 const verifyToken = async (req, res, next) => {
-  const t = req.t; // i18n translate function (attached by languageMiddleware)
+  const t = req.t;
   try {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
       return res.status(401).json({ message: t("auth.token_missing") });
     }
 
-    const idToken = authHeader.split("Bearer ")[1];
-    const decoded = await auth.verifyIdToken(idToken);
+    const token = authHeader.split("Bearer ")[1];
+    let decoded = null;
+    let isFirebaseToken = false;
 
-    // Fetch the user's role profile from Firestore
-    const role = decoded.role; // custom claim set at account creation
+    // 1. Try verifying as Custom JWT first
+    try {
+      decoded = jwt.verify(token, JWT_SECRET);
+    } catch (jwtErr) {
+      // 2. If JWT fails, try Firebase ID Token
+      try {
+        decoded = await auth.verifyIdToken(token);
+        isFirebaseToken = true;
+      } catch (fbErr) {
+        return res.status(401).json({ message: t("auth.token_invalid") });
+      }
+    }
+
+    const uid = decoded.uid || decoded.sub; // Firebase uses sub or uid
+    let role = decoded.role; // custom claim in FB or payload in JWT
     let userDoc = null;
 
+    // If it's a Firebase token without a role claim, it must be a supervisor
+    if (isFirebaseToken && !role) {
+      // Check if there's a doctor doc for this UID first
+      const doctorSnap = await db.collection(COLLECTIONS.DOCTORS).doc(uid).get();
+      role = doctorSnap.exists ? "doctor" : "supervisor";
+    }
+
     if (role === "supervisor") {
-      userDoc = await db.collection(COLLECTIONS.SUPERVISORS).doc(decoded.uid).get();
+      userDoc = await db.collection(COLLECTIONS.SUPERVISORS).doc(uid).get();
+      if (!userDoc.exists) {
+        req.user = { uid, role: "supervisor", name: "Supervisor", hospitalName: "MedAdhere Hospital", active: true };
+        return next();
+      }
+    } else if (role === "doctor") {
+      userDoc = await db.collection(COLLECTIONS.DOCTORS).doc(uid).get();
+      if (!userDoc.exists) {
+        req.user = { uid, role: "doctor", name: "Doctor", active: true };
+        return next();
+      }
     } else if (role === "nurse") {
-      userDoc = await db.collection(COLLECTIONS.NURSES).doc(decoded.uid).get();
+      userDoc = await db.collection(COLLECTIONS.NURSES).doc(uid).get();
     } else if (role === "patient") {
-      userDoc = await db.collection(COLLECTIONS.PATIENTS).doc(decoded.uid).get();
+      userDoc = await db.collection(COLLECTIONS.PATIENTS).doc(uid).get();
     }
 
     if (!userDoc || !userDoc.exists) {
@@ -40,7 +75,7 @@ const verifyToken = async (req, res, next) => {
     }
 
     req.user = {
-      uid: decoded.uid,
+      uid,
       role,
       ...userData,
     };
@@ -67,5 +102,5 @@ const requireRole = (...roles) => {
   };
 };
 
-module.exports = { verifyToken, requireRole };
+module.exports = { verifyToken, requireRole, verifyRole: requireRole };
 

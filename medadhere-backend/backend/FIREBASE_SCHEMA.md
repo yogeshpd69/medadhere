@@ -76,6 +76,19 @@ OVERDUE_ALERT_MINUTES_AFTER=15
 
 ---
 
+### `doctors`
+| Field | Type | Description |
+|-------|------|-------------|
+| `fullName` | string | Doctor's full name |
+| `email` | string | Login email |
+| `specialty` | string | e.g. "Hemato", "Cardio" |
+| `role` | string | Always `"doctor"` |
+| `createdAt` | string (ISO) | Account creation timestamp |
+
+> Document ID = Firebase Auth UID
+
+---
+
 ### `nurses`
 | Field | Type | Description |
 |-------|------|-------------|
@@ -133,32 +146,38 @@ OVERDUE_ALERT_MINUTES_AFTER=15
 
 ---
 
-### `schedules`
+### `schedules` (Cardex Front)
 | Field | Type | Description |
 |-------|------|-------------|
 | `patientId` | string | UID of the patient |
 | `patientName` | string | Denormalized patient name for display |
+| `diagnosis` | string | Condition (e.g., "Thrombocytopenia (ITP)") |
+| `diet` | string | Dietary instructions (e.g., "DAT") |
+| `specialAdvice` | string | Free text advice |
 | `doses` | array[Dose] | Array of dose objects (see below) |
 | `active` | boolean | `true` if schedule is current |
-| `createdBy` | string | UID of the supervisor who created it |
+| `createdBy` | string | UID of the expected doctor/supervisor |
 | `createdAt` | string (ISO) | Creation timestamp |
 
 **Dose object (inside `doses` array):**
 | Field | Type | Description |
 |-------|------|-------------|
 | `doseId` | string | Unique ID (`uuid`) |
-| `medicineName` | string | Name of the medication |
-| `dosage` | string | e.g. `"500mg"`, `"10 units"` |
+| `medicineName` | string | Name of the medication (`Drug`) |
+| `dosage` | string | e.g. `"500mg"`, `"1500mcg"` (`Each Dose`) |
+| `route` | string | e.g. `"PO"`, `"IV"` (`Route`) |
+| `instructions`| string | e.g. `"OD"`, `"BD"`, `"SOS"` (`Directions`) |
 | `frequency` | string | e.g. `"twice_daily"`, `"once_daily"` |
 | `scheduledAt` | string (ISO) | Exact date+time the dose is due |
-| `instructions` | string | e.g. `"After breakfast"` |
+| `startDate` | string (ISO)\|null| e.g. `"2023-11-23"` |
+| `discontinueDate`|string (ISO)\|null| e.g. `"2023-11-26"` |
 | `status` | string | `"pending"` / `"taken"` / `"delayed"` / `"missed"` / `"skipped"` |
 | `loggedAt` | string (ISO) \| null | When the nurse logged this dose |
 | `loggedBy` | string \| null | UID of the nurse who logged it |
 
 ---
 
-### `doseLogs`
+### `doseLogs` (Cardex Back)
 | Field | Type | Description |
 |-------|------|-------------|
 | `patientId` | string | UID of the patient |
@@ -168,6 +187,9 @@ OVERDUE_ALERT_MINUTES_AFTER=15
 | `medicineName` | string | Medicine name |
 | `dosage` | string | Dosage administered |
 | `scheduledAt` | string (ISO) | Original scheduled time |
+| `temperature` | string \| null | Patient temperature reading at dose time |
+| `bloodPressure`| string \| null | Patient BP reading at dose time |
+| `heartRate` | string \| null | Patient Heart Rate at dose time |
 | `status` | string | `"taken"` / `"delayed"` / `"missed"` / `"skipped"` |
 | `note` | string \| null | Optional nurse note |
 | `loggedAt` | string (ISO) | Actual log timestamp |
@@ -277,24 +299,38 @@ Create these in **Firebase Console → Firestore → Indexes**:
 
 ---
 
-## 6. Authentication Flow
+## 6. Authentication Logic (Hybrid Strategy)
+
+The system uses a **Hybrid Authentication** model to balance ease of management with backend customization.
+
+### Role: Supervisor
+- **Provider**: Firebase Authentication (Email/Password).
+- **Control**: Managed via Firebase Console.
+- **Verification**: Backend uses `firebase-admin` to verify the ID Token.
+
+### Roles: Nurse & Patient
+- **Provider**: **Custom JWT (Internal)**.
+- **Credentials**: Stored in Firestore (`passwordHash`).
+- **Flow**:
+    1. Client calls `POST /auth/login` with ID and password.
+    2. Backend verifies `bcrypt` hash in Firestore.
+    3. Backend issues an **Access Token** (short-lived) and a **Refresh Token** (long-lived).
+    4. Client stores both and uses Access Token for API calls.
+    5. When Access Token expires (401), client calls `POST /auth/refresh` to get a new one.
+
+### New Firestore Fields
+| Collection | Field | Type | Description |
+|------------|-------|------|-------------|
+| `nurses` / `patients` | `passwordHash` | string | Bcrypt hashed password |
+| `nurses` / `patients` | `refreshToken` | string | Current valid refresh token |
+
+---
+
+## 7. Authentication Flow Diagram
 
 ```
-┌─────────────┐     POST /auth/login      ┌──────────────┐
-│  Flutter App │ ──────────────────────────▶│  Express API │
-│  (ID + Pass) │                            │              │
-└──────┬──────┘                            │  1. Lookup   │
-       │                                    │     user by  │
-       │                                    │     nurseId  │
-       │                                    │     /patientId│
-       │                                    │  2. Verify   │
-       │     { idToken, refreshToken }      │     password │
-       │◀───────────────────────────────────│  3. Return   │
-       │                                    │     tokens   │
-       │                                    └──────────────┘
-       │
-       │  Authorization: Bearer <idToken>
-       │─────────────────────────────────▶  All subsequent API calls
+[Supervisor] -> (Firebase Auth) -> [ID Token] -> [Backend (firebase-admin)]
+[Nurse/Patient] -> (ID+Pass) -> [Backend (bcrypt)] -> [JWT Access + Refresh]
 ```
 
 ---

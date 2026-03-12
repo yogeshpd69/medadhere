@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../main.dart';
+import '../services/auth_service.dart';
 import 'nurse/nurse_dashboard.dart';
+import 'doctor/doctor_dashboard.dart';
 import 'patient/patient_dashboard.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -20,7 +22,8 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   late Animation<double> _fadeAnim;
 
   bool get isNurse => widget.role == 'nurse';
-  Color get primaryColor => isNurse ? Colors.indigo : Colors.teal;
+  bool get isDoctor => widget.role == 'doctor';
+  Color get primaryColor => isNurse ? Colors.indigo : (isDoctor ? Colors.deepOrange : Colors.teal);
 
   @override
   void initState() {
@@ -38,9 +41,12 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     super.dispose();
   }
 
-  void _login() {
+  Future<void> _login() async {
     final t = LocaleProvider.of(context).t;
-    if (_idController.text.trim().isEmpty || _passwordController.text.trim().isEmpty) {
+    final id = _idController.text.trim();
+    final password = _passwordController.text.trim();
+
+    if (id.isEmpty || password.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(t('login.fill_fields')), backgroundColor: Colors.red.shade400),
       );
@@ -49,17 +55,33 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
 
     setState(() => _loading = true);
 
-    Future.delayed(const Duration(milliseconds: 800), () {
-      if (!mounted) return;
-      setState(() => _loading = false);
+    final result = await AuthService.login(id, password, widget.role);
+
+    if (!mounted) return;
+    setState(() => _loading = false);
+
+    if (result['success']) {
+      Widget nextScreen;
+      if (isNurse) {
+        nextScreen = const NurseDashboard();
+      } else if (isDoctor) {
+        nextScreen = const DoctorDashboard();
+      } else {
+        nextScreen = const PatientDashboard();
+      }
 
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(
-          builder: (context) => isNurse ? const NurseDashboard() : const PatientDashboard(),
+        MaterialPageRoute(builder: (context) => nextScreen),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(result['message'] ?? t('login.invalid_credentials')),
+          backgroundColor: Colors.red.shade400,
         ),
       );
-    });
+    }
   }
 
   @override
@@ -157,7 +179,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Icon(
-                          isNurse ? Icons.local_hospital_rounded : Icons.favorite_rounded,
+                          isNurse ? Icons.local_hospital_rounded : (isDoctor ? Icons.medical_services_rounded : Icons.favorite_rounded),
                           size: 48,
                           color: primaryColor,
                         ),
@@ -165,7 +187,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                       const SizedBox(height: 20),
 
                       Text(
-                        isNurse ? t('login.nurse_portal') : t('login.patient_portal'),
+                        isNurse ? t('login.nurse_portal') : (isDoctor ? t('login.doctor_portal') : t('login.patient_portal')),
                         style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: Colors.grey.shade800),
                       ),
                       const SizedBox(height: 4),
@@ -175,7 +197,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                       TextField(
                         controller: _idController,
                         decoration: InputDecoration(
-                          labelText: isNurse ? t('login.nurse_id') : t('login.patient_id'),
+                          labelText: isNurse ? t('login.nurse_id') : (isDoctor ? t('login.doctor_id') : t('login.patient_id')),
                           prefixIcon: Icon(Icons.badge_outlined, color: primaryColor),
                         ),
                       ),

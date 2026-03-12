@@ -7,6 +7,7 @@ const ctrl = require("../controllers/nurse/nurseController");
 router.use(verifyToken, requireRole("nurse"));
 
 // ─── Profile ──────────────────────────────────────────────────
+router.get("/profile",   ctrl.getProfile);
 router.patch("/profile", ctrl.updateProfile);
 
 // ─── Patients ─────────────────────────────────────────────────

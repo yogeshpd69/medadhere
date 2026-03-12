@@ -32,6 +32,7 @@ const bucket = admin.storage().bucket();
 // Firestore collection name constants
 const COLLECTIONS = {
   SUPERVISORS: "supervisors",
+  DOCTORS: "doctors",
   NURSES: "nurses",
   PATIENTS: "patients",
   ASSIGNMENTS: "assignments",      // nurse-patient shift assignments
