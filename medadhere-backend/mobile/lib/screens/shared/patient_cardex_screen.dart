@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../main.dart';
 import '../../services/cardex_service.dart';
+import '../../services/auth_service.dart';
 
 class PatientCardexScreen extends StatefulWidget {
   final String patientId;
@@ -20,15 +21,23 @@ class PatientCardexScreen extends StatefulWidget {
 
 class _PatientCardexScreenState extends State<PatientCardexScreen> {
   bool _loading = true;
+  String _role = 'nurse';
   Map<String, dynamic>? _cardexData;
 
   @override
   void initState() {
     super.initState();
-    _fetchCardex();
+    _initRoleAndFetch();
+  }
+
+  Future<void> _initRoleAndFetch() async {
+    final role = await AuthService.getRole();
+    if (mounted) setState(() => _role = role ?? 'nurse');
+    await _fetchCardex();
   }
 
   Future<void> _fetchCardex() async {
+    setState(() => _loading = true);
     final res = await CardexService.getPatientCardex(widget.patientId);
     if (!mounted) return;
     setState(() {
@@ -39,180 +48,471 @@ class _PatientCardexScreenState extends State<PatientCardexScreen> {
     });
   }
 
+  void _showAddMedicationSheet() {
+    final diagnosisCtrl = TextEditingController(text: _cardexData?['diagnosis'] ?? '');
+    final dietCtrl = TextEditingController(text: _cardexData?['diet'] ?? '');
+    final adviceCtrl = TextEditingController(text: _cardexData?['specialAdvice'] ?? '');
+    
+    List<Map<String, String>> medOrders = [
+      {'name': '', 'dose': '', 'route': 'PO', 'freq': 'OD'}
+    ];
+    
+    final routes = ['PO', 'IV', 'IM', 'SC', 'PR', 'SL', 'Topical', 'Inhalation'];
+    final frequencies = ['OD', 'BD', 'TID', 'QID', 'HS', 'SOS', 'PRN'];
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setSheetState) => DraggableScrollableSheet(
+          initialChildSize: 0.85,
+          minChildSize: 0.5,
+          maxChildSize: 0.95,
+          builder: (_, controller) => Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: ListView(
+              controller: controller,
+              children: [
+                const SizedBox(height: 12),
+                Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)))),
+                const SizedBox(height: 20),
+                Text("ORDER RECORD SHEET", style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.blueGrey.shade300, letterSpacing: 2)),
+                const SizedBox(height: 4),
+                const Text("Bir Hospital Medical Record", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                const Divider(height: 32),
+                
+                _orderField("DIAGNOSIS / CLINICAL CONDITION", diagnosisCtrl),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(child: _orderField("DIET", dietCtrl)),
+                    const SizedBox(width: 16),
+                    Expanded(child: _orderField("SPECIAL ADVICE", adviceCtrl)),
+                  ],
+                ),
+                
+                const SizedBox(height: 32),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text("MEDICATION ORDERS", style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.teal, letterSpacing: 1)),
+                    TextButton.icon(
+                      onPressed: () => setSheetState(() => medOrders.add({'name': '', 'dose': '', 'route': 'PO', 'freq': 'OD'})), 
+                      icon: const Icon(Icons.add_circle_outline, size: 18), 
+                      label: const Text("Add More", style: TextStyle(fontWeight: FontWeight.bold))
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ...medOrders.asMap().entries.map((entry) {
+                  int idx = entry.key;
+                  var med = entry.value;
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 16),
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Colors.white, 
+                      borderRadius: BorderRadius.circular(20), 
+                      border: Border.all(color: Colors.grey.shade200),
+                      boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))]
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(color: Colors.teal.shade50, borderRadius: BorderRadius.circular(8)),
+                              child: Text("#${idx + 1}", style: TextStyle(color: Colors.teal.shade700, fontWeight: FontWeight.bold, fontSize: 12)),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(child: _medField("Medicine Name", (v) => med['name'] = v)),
+                            if (idx > 0) IconButton(onPressed: () => setSheetState(() => medOrders.removeAt(idx)), icon: const Icon(Icons.remove_circle_outline, color: Colors.red, size: 20)),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            Expanded(child: _medField("Dosage (e.g. 500mg)", (v) => med['dose'] = v)),
+                            const SizedBox(width: 12),
+                            Expanded(child: _medDropdown("Route", med['route']!, routes, (v) => setSheetState(() => med['route'] = v!))),
+                            const SizedBox(width: 12),
+                            Expanded(child: _medDropdown("Freq", med['freq']!, frequencies, (v) => setSheetState(() => med['freq'] = v!))),
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+                
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  height: 60,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.teal.shade800,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                      elevation: 4,
+                      shadowColor: Colors.teal.withOpacity(0.4),
+                    ),
+                    onPressed: () async {
+                      if (medOrders.any((m) => m['name']!.isEmpty)) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Please fill all medication names")));
+                        return;
+                      }
+                      
+                      Navigator.pop(ctx);
+                      setState(() => _loading = true);
+                      
+                      final res = await CardexService.addMedicationOrder(
+                        patientId: widget.patientId,
+                        diagnosis: diagnosisCtrl.text,
+                        diet: dietCtrl.text,
+                        specialAdvice: adviceCtrl.text,
+                        medications: medOrders.map((m) => {
+                          'name': m['name'],
+                          'dosage': m['dose'],
+                          'route': m['route'],
+                          'instructions': m['freq'],
+                          'durationDays': 7,
+                        }).toList(),
+                      );
+                      
+                      if (res['success']) {
+                        await _fetchCardex();
+                        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Cardex Fully Updated")));
+                      } else {
+                        if (mounted) {
+                          setState(() => _loading = false);
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res['message'] ?? 'Error')));
+                        }
+                      }
+                    },
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.verified_user_outlined),
+                        SizedBox(width: 12),
+                        Text("SIGN & AUTHENTICATE", style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, letterSpacing: 1.2)),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 40),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _medDropdown(String label, String value, List<String> items, Function(String?) onChanged) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.grey.shade500)),
+        DropdownButtonFormField<String>(
+          value: value,
+          items: items.map((i) => DropdownMenuItem(value: i, child: Text(i, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)))).toList(),
+          onChanged: onChanged,
+          decoration: const InputDecoration(isDense: true, contentPadding: EdgeInsets.symmetric(vertical: 10)),
+        ),
+      ],
+    );
+  }
+
+  Widget _orderField(String label, TextEditingController ctrl) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.blueGrey.shade300)),
+        TextField(
+          controller: ctrl,
+          decoration: InputDecoration(
+            isDense: true, 
+            contentPadding: const EdgeInsets.symmetric(vertical: 12),
+            enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.grey.shade200)),
+            focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Colors.teal)),
+          ),
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+        ),
+      ],
+    );
+  }
+
+  Widget _medField(String label, Function(String) onChange, {String? initialValue}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.grey.shade500)),
+        TextField(
+          onChanged: onChange,
+          controller: initialValue != null ? TextEditingController(text: initialValue) : null,
+          decoration: const InputDecoration(isDense: true, contentPadding: EdgeInsets.symmetric(vertical: 12)),
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = LocaleProvider.of(context).t;
-    final color = Colors.indigo;
+    final primaryColor = _role == 'doctor' ? Colors.teal : Colors.indigo;
 
     return Scaffold(
+      backgroundColor: Colors.grey.shade100,
       appBar: AppBar(
-        title: Text("${t('nurse.medication')} Cardex", style: const TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: color,
-        foregroundColor: Colors.white,
+        title: const Text("PATIENT CARDEX", style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1)),
+        backgroundColor: Colors.white,
+        foregroundColor: primaryColor,
+        elevation: 0.5,
+        actions: [
+          IconButton(onPressed: _fetchCardex, icon: const Icon(Icons.refresh)),
+        ],
       ),
       body: _loading 
         ? const Center(child: CircularProgressIndicator())
         : ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              _buildHeader(color),
-              const SizedBox(height: 20),
-              _buildClinicalInfo(t),
-              const SizedBox(height: 20),
-              _buildMedicationTable(t, color),
-              const SizedBox(height: 20),
-              _buildHistorySection(t, color),
+              _buildBirHeader(),
+              const SizedBox(height: 16),
+              _buildClinicalSummary(),
+              const SizedBox(height: 16),
+              _buildMedicationTable(primaryColor),
+              const SizedBox(height: 16),
+              _buildNurseChartingSheet(primaryColor),
+              const SizedBox(height: 100),
             ],
           ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          // Future: Logic to add new medication (Doctor only) or log dose (Nurse)
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Action not yet implemented")));
-        },
-        backgroundColor: color,
-        icon: const Icon(Icons.add_task_rounded, color: Colors.white),
-        label: const Text("New Entry", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-      ),
+      floatingActionButton: _role == 'doctor' ? FloatingActionButton.extended(
+        onPressed: _showAddMedicationSheet,
+        backgroundColor: Colors.teal.shade800,
+        icon: const Icon(Icons.edit_note, color: Colors.white),
+        label: const Text("Update Orders", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+      ) : null,
     );
   }
 
-  Widget _buildHeader(Color color) {
+  Widget _buildBirHeader() {
     return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.05),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withOpacity(0.1)),
-      ),
-      child: Row(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.grey.shade300)),
+      child: Column(
         children: [
-          CircleAvatar(
-            radius: 30,
-            backgroundColor: color.withOpacity(0.2),
-            child: Text(widget.patientName[0], style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: color)),
+          Row(
+            children: [
+              const Icon(Icons.local_hospital, color: Colors.red, size: 20),
+              const SizedBox(width: 8),
+              const Text("BIR HOSPITAL MEDICAL CARDEX", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.blueGrey)),
+            ],
           ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(widget.patientName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 4),
-                Text("ID: ${widget.patientId} • ${widget.location}", style: TextStyle(color: Colors.grey.shade600)),
-              ],
-            ),
+          const Divider(height: 24),
+          Row(
+            children: [
+              _headerInfo("Patient Name", widget.patientName, flex: 2),
+              _headerInfo("Inpatient No.", widget.patientId),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              _headerInfo("Ward / Location", widget.location),
+              _headerInfo("Bed No.", "—"),
+              _headerInfo("Age / Sex", "—"),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _buildClinicalInfo(String Function(String) t) {
-    final diagnosis = _cardexData?['diagnosis'] ?? 'Pending Evaluation';
-    final diet = _cardexData?['diet'] ?? 'Normal / As Targeted';
+  Widget _headerInfo(String label, String value, {int flex = 1}) {
+    return Expanded(
+      flex: flex,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(fontSize: 10, color: Colors.grey, fontWeight: FontWeight.bold)),
+          Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+        ],
+      ),
+    );
+  }
 
+  Widget _buildClinicalSummary() {
+    final diagnosis = _cardexData?['diagnosis'] ?? 'Not Specified';
+    final diet = _cardexData?['diet'] ?? 'DAT (Diet as Tolerated)';
+    final advice = _cardexData?['specialAdvice'] ?? 'No special advice recorded.';
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: Colors.orange.shade50.withOpacity(0.3), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.orange.shade100)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text("DIAGNOSIS & SPECIAL INSTRUCTIONS", style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.orange)),
+          const SizedBox(height: 4),
+          Text(diagnosis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: _sumItem("Diet", diet)),
+              Expanded(child: _sumItem("Advice", advice)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sumItem(String label, String val) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sectionTitle("Clinical Summary", Icons.analytics_outlined),
-        const SizedBox(height: 12),
-        _infoRow("Diagnosis", diagnosis),
-        _infoRow("Diet Chart", diet),
+        Text(label, style: const TextStyle(fontSize: 9, color: Colors.blueGrey, fontWeight: FontWeight.bold)),
+        Text(val, style: const TextStyle(fontSize: 12)),
       ],
     );
   }
 
-  Widget _buildMedicationTable(String Function(String) t, Color color) {
+  Widget _buildMedicationTable(Color primaryColor) {
+    final List<Map<String, dynamic>> doses = [];
     final schedules = _cardexData?['schedules'] as List? ?? [];
-    List doses = [];
-    if (schedules.isNotEmpty) {
-      doses = schedules[0]['doses'] ?? [];
+    for (var s in schedules) {
+      final list = s['doses'] as List? ?? [];
+      for (var d in list) doses.add({'id': s['id'], ...d});
     }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sectionTitle("Medication Orders", Icons.medication_rounded),
-        const SizedBox(height: 12),
+        const Padding(
+          padding: EdgeInsets.only(left: 4, bottom: 8),
+          child: Text("ACTIVE MEDICATION ORDERS", style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.blueGrey)),
+        ),
         Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.grey.shade200),
-          ),
-          child: Table(
-            columnWidths: const {
-              0: FlexColumnWidth(2),
-              1: FlexColumnWidth(1),
-              2: FlexColumnWidth(1),
-            },
-            border: TableBorder.symmetric(inside: BorderSide(color: Colors.grey.shade200)),
-            children: [
-              TableRow(
-                decoration: BoxDecoration(color: Colors.grey.shade50),
-                children: const [
-                  Padding(padding: EdgeInsets.all(12), child: Text("DRUG & DOSAGE", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10))),
-                  Padding(padding: EdgeInsets.all(12), child: Text("ROUTE", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10))),
-                  Padding(padding: EdgeInsets.all(12), child: Text("TIMING", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10))),
-                ],
-              ),
-              if (doses.isEmpty)
-                const TableRow(children: [
-                  Padding(padding: EdgeInsets.all(16), child: Text("No active orders", style: TextStyle(fontStyle: FontStyle.italic))),
-                  SizedBox(),
-                  SizedBox(),
-                ])
-              else
-                ...doses.map((d) => TableRow(
-                  children: [
-                    Padding(padding: EdgeInsets.all(12), child: Text("${d['medicineName']}\n${d['dosage']}", style: const TextStyle(fontSize: 13))),
-                    Padding(padding: EdgeInsets.all(12), child: Text(d['route'] ?? 'Oral', style: const TextStyle(fontSize: 13))),
-                    Padding(padding: EdgeInsets.all(12), child: Text(d['shift'] ?? 'Morning', style: const TextStyle(fontSize: 13))),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.grey.shade200)),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Table(
+              columnWidths: const {0: FlexColumnWidth(2), 1: FlexColumnWidth(1), 2: FlexColumnWidth(1)},
+              border: TableBorder.symmetric(inside: BorderSide(color: Colors.grey.shade100)),
+              children: [
+                TableRow(
+                  decoration: BoxDecoration(color: primaryColor.withOpacity(0.05)),
+                  children: const [
+                    Padding(padding: EdgeInsets.all(12), child: Text("DRUG & DOSE", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10))),
+                    Padding(padding: EdgeInsets.all(12), child: Text("ROUTE", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10))),
+                    Padding(padding: EdgeInsets.all(12), child: Text("FREQ", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10))),
                   ],
-                )),
-            ],
+                ),
+                if (doses.isEmpty)
+                  const TableRow(children: [Padding(padding: EdgeInsets.all(16), child: Text("-", textAlign: TextAlign.center)), SizedBox(), SizedBox()])
+                else
+                  ...doses.map((d) => TableRow(
+                    children: [
+                      Padding(padding: const EdgeInsets.all(12), child: Text("${d['medicineName']}\n${d['dosage']}", style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
+                      Padding(padding: const EdgeInsets.all(12), child: Text(d['route'] ?? 'PO', style: const TextStyle(fontSize: 12))),
+                      Padding(padding: const EdgeInsets.all(12), child: Text(d['instructions'] ?? 'OD', style: const TextStyle(fontSize: 12, color: Colors.teal, fontWeight: FontWeight.bold))),
+                    ],
+                  )),
+              ],
+            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildHistorySection(String Function(String) t, Color color) {
+  Widget _buildNurseChartingSheet(Color primaryColor) {
+    if (_role != 'nurse') return const SizedBox.shrink();
+
+    final List<Map<String, dynamic>> pendingDoses = [];
+    final schedules = _cardexData?['schedules'] as List? ?? [];
+    for (var s in schedules) {
+      final list = s['doses'] as List? ?? [];
+      for (var d in list) {
+        if (d['status'] == 'pending') pendingDoses.add({'scheduleId': s['id'], ...d});
+      }
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sectionTitle("Administration History", Icons.history_edu_rounded),
-        const SizedBox(height: 12),
-        const Center(
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Text("Administration charts display real-time logs once synchronized.", 
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.grey, fontSize: 12, fontStyle: FontStyle.italic)),
-          ),
+        const Padding(
+          padding: EdgeInsets.only(left: 4, bottom: 8, top: 8),
+          child: Text("NURSE'S CHARTING SHEET", style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.blueGrey)),
         ),
+        if (pendingDoses.isEmpty)
+          const Center(child: Padding(padding: EdgeInsets.all(24), child: Text("No doses pending charting.", style: TextStyle(color: Colors.grey, fontStyle: FontStyle.italic))))
+        else
+          ...pendingDoses.map((d) => Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: primaryColor.withOpacity(0.2))),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(d['medicineName'], style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                      const SizedBox(height: 2),
+                      Text("${d['dosage']} • ${d['route']}", style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                    ],
+                  ),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: primaryColor, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), padding: const EdgeInsets.symmetric(horizontal: 20)),
+                  onPressed: () => _confirmDose(d),
+                  child: const Text("SIGN"),
+                ),
+              ],
+            ),
+          )),
       ],
     );
   }
 
-  Widget _sectionTitle(String title, IconData icon) {
-    return Row(
-      children: [
-        Icon(icon, size: 20, color: Colors.indigo),
-        const SizedBox(width: 8),
-        Text(title.toUpperCase(), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.indigo, letterSpacing: 1.2)),
-      ],
-    );
-  }
-
-  Widget _infoRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: [
-          SizedBox(width: 100, child: Text(label, style: TextStyle(color: Colors.grey.shade600, fontSize: 13))),
-          Expanded(child: Text(value, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
+  void _confirmDose(Map<String, dynamic> dose) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text("Confirm Administration"),
+        content: Text("Have you administered ${dose['medicineName']} to ${widget.patientName}?"),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text("No")),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text("Yes, I Sign")),
         ],
       ),
     );
+
+    if (ok == true) {
+      setState(() => _loading = true);
+      final res = await CardexService.logDose(
+        patientId: widget.patientId,
+        scheduleId: dose['scheduleId'],
+        doseId: dose['doseId'],
+        status: 'taken',
+      );
+      if (res['success']) {
+        await _fetchCardex();
+      } else {
+        setState(() => _loading = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res['message'] ?? 'Error')));
+      }
+    }
   }
 }

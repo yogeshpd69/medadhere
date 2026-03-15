@@ -57,16 +57,60 @@ class _MedAdhereAppState extends State<MedAdhereApp> {
     // Handle foreground messages
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       print('Got a message whilst in the foreground!');
+      
+      final data = message.data;
+      if (data['type'] == 'emergency') {
+        _showEmergencyOverlay(data);
+        return;
+      }
+
       if (message.notification != null) {
-        // Show a snackbar or dialog
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('${message.notification!.title}: ${message.notification!.body}'),
             backgroundColor: Colors.teal,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           ),
         );
       }
     });
+  }
+
+  void _showEmergencyOverlay(Map<String, dynamic> data) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.red.shade900,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Colors.white, size: 30),
+            SizedBox(width: 12),
+            Text("EMERGENCY ALERT", style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 1)),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text("Patient: ${data['patientName'] ?? 'Unknown'}", style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Text("Location: ${data['hospitalLocation'] ?? 'Hospital Ward'}", style: const TextStyle(color: Colors.white70, fontSize: 16)),
+            const Divider(color: Colors.white24, height: 32),
+            const Text("Please attend to this patient immediately.", style: TextStyle(color: Colors.white, fontStyle: FontStyle.italic)),
+          ],
+        ),
+        actions: [
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.red.shade900),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text("ACKNOWLEDGE"),
+          ),
+        ],
+      ),
+    );
   }
 
   @override

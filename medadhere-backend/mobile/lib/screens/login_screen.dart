@@ -135,10 +135,10 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                               onPressed: () => Navigator.pop(context),
                             ),
                             InkWell(
-                              onTap: () {
-                                LocaleProvider.of(context).toggle();
-                                setState(() {}); // Force rebuild of LoginScreen locally
-                                ScaffoldMessenger.of(context).showSnackBar(
+                                onTap: () {
+                                  LocaleProvider.of(context).toggle();
+                                  if (mounted) setState(() {}); // Force rebuild of LoginScreen locally
+                                  ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text(LocaleProvider.of(context).lang == 'ne' ? 'भाषा परिवर्तन गरियो' : 'Language changed'),
                                     duration: const Duration(seconds: 1),

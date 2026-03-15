@@ -83,6 +83,7 @@ class _LandingScreenState extends State<LandingScreen> with TickerProviderStateM
                 child: InkWell(
                   onTap: () {
                     locale.toggle();
+                    if (mounted) setState(() {}); // Ensure immediate rebuild of LandingScreen
                     // Provide a small feedback
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(

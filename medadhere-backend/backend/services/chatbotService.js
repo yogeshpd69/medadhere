@@ -1,13 +1,10 @@
-const Anthropic = require("@anthropic-ai/sdk");
+const { GoogleGenerativeAI } = require("@google/generative-ai");
 
-const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+// Initialize Gemini with API Key from environment
+const GEMINI_KEY = process.env.GEMINI_API_KEY;
+let genAI = null;
+let model = null;
 
-// ─────────────────────────────────────────────────────────────
-// SYSTEM PROMPT
-// The chatbot only explains clinical/medicine terms at a
-// general awareness level. It does NOT diagnose or prescribe.
-// Responds in the language the user writes in (en or ne).
-// ─────────────────────────────────────────────────────────────
 const SYSTEM_PROMPT = `
 You are a helpful health information assistant for a hospital medication adherence app used in Nepal.
 Your role is to help patients and their guardians understand:
@@ -25,39 +22,61 @@ STRICT RULES:
    say: "Please consult your doctor or nurse for this question."
 `;
 
-// ─────────────────────────────────────────────────────────────
-// askHealthChatbot
-// Sends user message to Claude and returns the response text.
-// conversationHistory: array of {role, content} for multi-turn
-// ─────────────────────────────────────────────────────────────
-const askHealthChatbot = async (userMessage, conversationHistory = []) => {
-  // Build messages: prior turns + new user message
-  const messages = [
-    ...conversationHistory,
-    { role: "user", content: userMessage },
-  ];
+if (GEMINI_KEY && GEMINI_KEY !== "your_gemini_api_key_here") {
+  genAI = new GoogleGenerativeAI(GEMINI_KEY);
+  model = genAI.getGenerativeModel({ 
+    model: "gemini-1.5-flash",
+    systemInstruction: SYSTEM_PROMPT 
+  });
+  console.log(`Gemini AI Assistant initialized with gemini-1.5-flash`);
+} else {
+  console.warn("GEMINI_API_KEY is missing or using placeholder in .env. AI Assistant will be disabled.");
+}
 
-  const response = await client.messages.create({
-    model: "claude-sonnet-4-20250514",
-    max_tokens: 600,
-    system: SYSTEM_PROMPT,
-    messages,
+/**
+ * askHealthChatbot
+ * Sends user message to Gemini and returns the response text.
+ * conversationHistory: array of {role, content} for multi-turn
+ */
+const askHealthChatbot = async (userMessage, conversationHistory = []) => {
+  if (!model) {
+    return {
+      reply: "The AI Assistant is currently disabled. Please contact the administrator to provide a valid Gemini API Key.",
+      updatedHistory: [
+        ...conversationHistory,
+        { role: "user", content: userMessage },
+        { role: "assistant", content: "AI Assistant is disabled." },
+      ],
+      disabled: true
+    };
+  }
+
+  // Map our role format to Gemini format (user -> user, assistant -> model)
+  const history = conversationHistory.map(entry => ({
+    role: entry.role === "assistant" ? "model" : "user",
+    parts: [{ text: entry.content }],
+  }));
+
+  const chat = model.startChat({
+    history: history,
   });
 
-  const replyText = response.content
-    .filter((block) => block.type === "text")
-    .map((block) => block.text)
-    .join("\n");
+  try {
+    const result = await chat.sendMessage(userMessage);
+    const replyText = result.response.text();
 
-  return {
-    reply: replyText,
-    // Return updated history so Flutter app can send it back next turn
-    updatedHistory: [
-      ...messages,
-      { role: "assistant", content: replyText },
-    ],
-  };
+    return {
+      reply: replyText,
+      updatedHistory: [
+        ...conversationHistory,
+        { role: "user", content: userMessage },
+        { role: "assistant", content: replyText },
+      ],
+    };
+  } catch (err) {
+    console.error("[chatbotService] Error in sendMessage:", err);
+    throw err;
+  }
 };
 
 module.exports = { askHealthChatbot };
-

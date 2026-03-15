@@ -5,10 +5,14 @@ const { verifyToken, verifyRole } = require("../middleware/auth");
 
 // Only doctors can access these routes
 router.use(verifyToken);
-router.use(verifyRole(["doctor"]));
+router.use(verifyRole("doctor"));
 
 router.get("/patients", doctorController.getPatientsForDoctor);
 router.post("/schedules", doctorController.createCardex);
 router.get("/schedules/:patientId", doctorController.getPatientCardex);
+router.get("/profile", doctorController.getProfile);
+router.get("/notifications", doctorController.getNotifications);
+router.post("/chatbot", doctorController.chatWithBot);
+router.get("/chatbot/history", doctorController.getChatbotHistory);
 
 module.exports = router;

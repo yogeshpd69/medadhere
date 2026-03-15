@@ -1,14 +1,75 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import '../../main.dart';
+import '../../api_config.dart';
+import '../../services/auth_service.dart';
 import '../landing_screen.dart';
 
-class PatientProfileTab extends StatelessWidget {
+class PatientProfileTab extends StatefulWidget {
   const PatientProfileTab({super.key});
+
+  @override
+  State<PatientProfileTab> createState() => _PatientProfileTabState();
+}
+
+class _PatientProfileTabState extends State<PatientProfileTab> {
+  bool _loading = true;
+  Map<String, dynamic>? _profile;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchProfile();
+  }
+
+  Future<void> _fetchProfile() async {
+    final token = await AuthService.getToken();
+    if (token == null) return;
+
+    try {
+      final response = await http.get(
+        Uri.parse('${ApiConfig.baseUrl}/patient/profile'),
+        headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (mounted) {
+          setState(() {
+            _profile = data['profile'];
+            _loading = false;
+          });
+        }
+      } else {
+        if (mounted) setState(() => _loading = false);
+      }
+    } catch (e) {
+      print('Error fetching profile: $e');
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final locale = LocaleProvider.of(context);
     final t = locale.t;
+
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_profile == null) return const Center(child: Text("Failed to load profile"));
+
+    final name = _profile?['fullName'] ?? 'Unknown User';
+    final pId = _profile?['patientId'] ?? _profile?['uid'] ?? 'N/A';
+    final location = _profile?['location'] ?? 'Ward —';
+    final dob = _profile?['dob'] ?? 'N/A';
+    final bloodGroup = _profile?['bloodGroup'] ?? 'N/A';
+    final eCard = (_profile?['emergencyContactName'] ?? '') + ': ' + (_profile?['emergencyContactPhone'] ?? '');
+    
+    // Formatting assigned nurses
+    final assignedNursesList = _profile?['assignedNurses'] as List? ?? [];
+    final assignedNursesText = assignedNursesList.isNotEmpty 
+        ? assignedNursesList.map((n) => n['nurseName']).join(', ') 
+        : 'Not Assigned';
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -32,9 +93,9 @@ class PatientProfileTab extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Ram Bahadur Thapa', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
+                    Text(name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
                     const SizedBox(height: 4),
-                    Text('ID: P001 • Ward 3, Bed 12', style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 13)),
+                    Text('ID: $pId • $location', style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 13)),
                     const SizedBox(height: 4),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
@@ -49,11 +110,11 @@ class PatientProfileTab extends StatelessWidget {
         ),
         const SizedBox(height: 24),
 
-        _infoTile(Icons.cake_outlined, t('pprofile.dob'), '1985-06-15'),
-        _infoTile(Icons.monitor_weight_outlined, t('pprofile.blood'), 'O+'),
-        _infoTile(Icons.phone_outlined, t('pprofile.emergency'), 'Sita Thapa: +977-9801112233'),
+        _infoTile(Icons.cake_outlined, t('pprofile.dob'), dob),
+        _infoTile(Icons.monitor_weight_outlined, t('pprofile.blood'), bloodGroup),
+        _infoTile(Icons.phone_outlined, t('pprofile.emergency'), eCard),
         _infoTile(Icons.local_hospital, t('profile.hospital'), 'Green Valley Hospital'),
-        _infoTile(Icons.person_outline, t('pprofile.assigned_nurse'), 'Nurse Anita Rai'),
+        _infoTile(Icons.person_outline, t('pprofile.assigned_nurse'), assignedNursesText),
 
         const SizedBox(height: 8),
 
@@ -109,6 +170,7 @@ class PatientProfileTab extends StatelessWidget {
             icon: const Icon(Icons.logout),
             label: Text(t('profile.sign_out')),
             onPressed: () {
+              AuthService.logout();
               Navigator.pushAndRemoveUntil(
                 context,
                 MaterialPageRoute(builder: (_) => const LandingScreen()),

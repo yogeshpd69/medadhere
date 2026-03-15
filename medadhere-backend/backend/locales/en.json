@@ -48,12 +48,14 @@
   },
   "notification": {
     "sent": "Notification sent.",
-    "reminder": "Medication reminder: {{patientName}} is due for {{medicineName}} in {{minutes}} minutes.",
-    "overdue": "OVERDUE ALERT: {{patientName}}'s dose of {{medicineName}} has not been logged.",
-    "new_assignment": "You have been assigned a new patient: {{patientName}}.",
-    "reassignment": "Patient {{patientName}} has been reassigned to another nurse.",
-    "nurse_change": "Your nurse has been changed to {{nurseName}}.",
-    "dose_confirmed": "Your dose of {{medicineName}} has been logged by your nurse."
+    "reminder": "Time for {{medicineName}} ({{patientName}})",
+    "overdue": "MISSING: {{medicineName}} for {{patientName}}",
+    "new_assignment": "New Patient: {{patientName}}",
+    "reassignment": "Patient {{patientName}} reassigned",
+    "nurse_change": "Your nurse is now {{nurseName}}",
+    "dose_confirmed": "Logged: {{medicineName}}",
+    "limit_reached": "Patient already has 2 active nurses (Limit reached)",
+    "shift_conflict": "Shift '{{shift}}' is already occupied"
   },
   "chatbot": {
     "error": "The health assistant is currently unavailable. Please try again later.",

@@ -19,8 +19,8 @@ class _NurseDashboardState extends State<NurseDashboard> {
   final _pages = const [
     PatientsTab(),
     TasksTab(),
-    NotificationsTab(),
-    NurseProfileTab(),
+    StaffNotificationsTab(),
+    StaffProfileTab(),
   ];
 
   @override

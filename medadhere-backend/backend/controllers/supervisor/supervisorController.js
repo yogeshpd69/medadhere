@@ -1,5 +1,8 @@
 const { db, auth, COLLECTIONS } = require("../../config/firebase");
+const { getSpecialtiesForDiseases } = require("../../utils/specialtyMapper");
 const { asyncHandler } = require("../../middleware/errorHandler");
+const { generateAnalyticsDashboard } = require("../../utils/analyticsUtils");
+const { getDoseLogsForDateRange } = require("../../utils/doseLogQuery");
 const bcrypt = require("bcryptjs");
 const {
   notifyNewAssignment,
@@ -12,6 +15,68 @@ const getProfile = asyncHandler(async (req, res) => {
   if (!snap.exists) return res.status(404).json({ message: "Supervisor not found" });
   res.json({ supervisor: { uid: snap.id, ...snap.data() } });
 });
+
+// Helper: Auto-assign doctor based on specialty mapping or fallback to random
+const autoAssignDoctorBySpecialty = async (patientUid, diagnosedDiseases) => {
+  const doctorAssignments = [];
+  const assignedDoctorIds = new Set();
+  const requiredSpecialties = diagnosedDiseases && diagnosedDiseases.length > 0
+    ? getSpecialtiesForDiseases(diagnosedDiseases)
+    : ["General Medicine"];
+
+  for (const specialty of requiredSpecialties) {
+    const docSnap = await db.collection(COLLECTIONS.DOCTORS)
+      .where("specialty", "==", specialty)
+      .where("active", "==", true)
+      .get();
+
+    if (!docSnap.empty) {
+      // Pick one randomly from matching doctors
+      const randomIndex = Math.floor(Math.random() * docSnap.docs.length);
+      const doctorDoc = docSnap.docs[randomIndex];
+      const doctorId = doctorDoc.id;
+
+      if (!assignedDoctorIds.has(doctorId)) {
+        doctorAssignments.push({
+          doctorId,
+          patientId: patientUid,
+          specialty,
+          assignedAt: new Date().toISOString(),
+        });
+        assignedDoctorIds.add(doctorId);
+      }
+    }
+  }
+
+  // Fallback: If no doctors assigned yet, pick any random active doctor
+  if (doctorAssignments.length === 0) {
+    const allDocsSnap = await db.collection(COLLECTIONS.DOCTORS)
+      .where("active", "==", true)
+      .limit(10) // Small pool for randomness
+      .get();
+
+    if (!allDocsSnap.empty) {
+      const randomIndex = Math.floor(Math.random() * allDocsSnap.size);
+      const doctorDoc = allDocsSnap.docs[randomIndex];
+      doctorAssignments.push({
+        doctorId: doctorDoc.id,
+        patientId: patientUid,
+        specialty: doctorDoc.data().specialty || "General Medicine",
+        assignedAt: new Date().toISOString(),
+      });
+    }
+  }
+
+  // Save to collection 'doctor_assignments'
+  if (doctorAssignments.length > 0) {
+    const batch = db.batch();
+    for (const assignment of doctorAssignments) {
+      const ref = db.collection("doctor_assignments").doc();
+      batch.set(ref, assignment);
+    }
+    await batch.commit();
+  }
+};
 
 // ─── DOCTOR MANAGEMENT ─────────────────────────────────────────
 
@@ -61,6 +126,13 @@ const getDoctors = asyncHandler(async (req, res) => {
   const snap = await db.collection(COLLECTIONS.DOCTORS).get();
   const doctors = snap.docs.map(doc => ({ uid: doc.id, ...doc.data() }));
   res.json({ doctors });
+});
+
+// DELETE /supervisor/doctors/:uid
+const deleteDoctor = asyncHandler(async (req, res) => {
+  const { uid } = req.params;
+  await db.collection(COLLECTIONS.DOCTORS).doc(uid).delete();
+  res.json({ message: "Doctor completely removed from database" });
 });
 
 // ─── NURSE MANAGEMENT ─────────────────────────────────────────
@@ -114,6 +186,13 @@ const getNurses = asyncHandler(async (req, res) => {
   res.json({ nurses });
 });
 
+// DELETE /supervisor/nurses/:uid
+const deleteNurse = asyncHandler(async (req, res) => {
+  const { uid } = req.params;
+  await db.collection(COLLECTIONS.NURSES).doc(uid).delete();
+  res.json({ message: "Nurse completely removed from database" });
+});
+
 // ─── PATIENT MANAGEMENT ───────────────────────────────────────
 
 // POST /supervisor/patients  → Create a patient account
@@ -153,6 +232,9 @@ const createPatient = asyncHandler(async (req, res) => {
     createdAt: new Date().toISOString(),
   });
 
+  // Automated doctor assignment
+  await autoAssignDoctorBySpecialty(uid, diagnosedDiseases);
+
   res.status(201).json({ message: t("patient.created"), uid });
 });
 
@@ -170,6 +252,12 @@ const updatePatient = asyncHandler(async (req, res) => {
   updates.updatedAt = new Date().toISOString();
 
   await db.collection(COLLECTIONS.PATIENTS).doc(uid).update(updates);
+
+  // Re-run auto-assignment if diseases changed
+  if (req.body.diagnosedDiseases) {
+    await autoAssignDoctorBySpecialty(uid, req.body.diagnosedDiseases);
+  }
+
   res.json({ message: t("patient.updated") });
 });
 
@@ -208,6 +296,14 @@ const deactivatePatient = asyncHandler(async (req, res) => {
   res.json({ message: t("patient.deactivated") });
 });
 
+// DELETE /supervisor/patients/:uid → Hard remove patient
+const deletePatient = asyncHandler(async (req, res) => {
+  const t = req.t;
+  const { uid } = req.params;
+  await db.collection(COLLECTIONS.PATIENTS).doc(uid).delete();
+  res.json({ message: "Patient record completely removed" });
+});
+
 // ─── ASSIGNMENT ───────────────────────────────────────────────
 
 // POST /supervisor/assignments  → Assign nurse to patient (with shift)
@@ -223,6 +319,31 @@ const assignNurseToPatient = asyncHandler(async (req, res) => {
 
   if (!nurseSnap.exists)   return res.status(404).json({ message: t("nurse.not_found") });
   if (!patientSnap.exists) return res.status(404).json({ message: t("patient.not_found") });
+
+  // CHECK: Limit to 2 nurses max per patient
+  const existingAssignSnap = await db.collection(COLLECTIONS.ASSIGNMENTS)
+    .where("patientId", "==", patientId)
+    .where("active", "==", true)
+    .get();
+
+  if (existingAssignSnap.size >= 2) {
+    return res.status(400).json({ 
+      message: "Patient already has 2 active nurse assignments (Max limit reached)" 
+    });
+  }
+
+  // CHECK: If already assigned to THIS specific nurse/shift combo
+  const conflict = existingAssignSnap.docs.find(d => 
+    d.data().nurseId === nurseId || d.data().shift === shift
+  );
+  
+  if (conflict) {
+    return res.status(409).json({ 
+      message: conflict.data().shift === shift 
+        ? `Shift '${shift}' is already assigned` 
+        : "Nurse is already assigned to this patient"
+    });
+  }
 
   // Check for existing active assignment for same patient+shift
   const existing = await db
@@ -420,36 +541,61 @@ const getAllSchedules = asyncHandler(async (req, res) => {
 // GET /supervisor/patients/:uid/adherence  → Adherence report for a patient
 const getAdherenceReport = asyncHandler(async (req, res) => {
   const { uid } = req.params;
-  const logsSnap = await db
-    .collection(COLLECTIONS.DOSE_LOGS)
-    .where("patientId", "==", uid)
-    .orderBy("loggedAt", "desc")
-    .get();
+  const { from, to, detailed } = req.query;
+  // from/to: YYYY-MM-DD format
+  // detailed=true: Include analytics with trends
 
-  const logs = logsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  const total   = logs.length;
-  const taken   = logs.filter((l) => l.status === "taken").length;
-  const delayed = logs.filter((l) => l.status === "delayed").length;
-  const missed  = logs.filter((l) => l.status === "missed").length;
-  const skipped = logs.filter((l) => l.status === "skipped").length;
+  try {
+    // Use backend date filtering for efficient queries
+    const logs = await getDoseLogsForDateRange(uid, from, to);
 
-  res.json({
-    patientId: uid,
-    total,
-    taken,
-    delayed,
-    missed,
-    skipped,
-    adherenceRate: total > 0 ? ((taken / total) * 100).toFixed(1) + "%" : "N/A",
-    logs,
-  });
+    const total = logs.length;
+    const taken = logs.filter(l => l.status === "taken").length;
+    const delayed = logs.filter(l => l.status === "delayed").length;
+    const missed = logs.filter(l => l.status === "missed").length;
+    const skipped = logs.filter(l => l.status === "skipped").length;
+
+    const basicReport = {
+      patientId: uid,
+      total,
+      taken,
+      delayed,
+      missed,
+      skipped,
+      adherenceRate: total > 0 ? ((taken / total) * 100).toFixed(1) + "%" : "N/A",
+      logs: logs.slice(0, 100), // Return last 100 logs
+      dateRange: {
+        from: from || "all-time",
+        to: to || "today",
+      },
+    };
+
+    // If detailed analytics requested, include trends and insights
+    if (detailed === "true" && logs.length > 0) {
+      const analytics = generateAnalyticsDashboard(logs);
+      return res.json({
+        ...basicReport,
+        analytics,
+      });
+    }
+
+    res.json(basicReport);
+  } catch (error) {
+    if (error.message.includes("composite index")) {
+      return res.status(503).json({
+        message: "Complex queries require composite index setup. See Firebase Console.",
+        hint: "Set up composite index: patientId + loggedAt",
+      });
+    }
+    throw error;
+  }
 });
 
 module.exports = {
   getProfile,
-  createDoctor, updateDoctor, getDoctors,
-  createNurse, updateNurse, getNurses,
-  createPatient, updatePatient, deactivatePatient, getPatients,
+  createDoctor, updateDoctor, getDoctors, deleteDoctor,
+  createNurse, updateNurse, getNurses, deleteNurse,
+  createPatient, updatePatient, deactivatePatient, deletePatient, getPatients,
   assignNurseToPatient, reassignNurse,
   createSchedule, updateSchedule,
   getOverview, getAllSchedules, getAdherenceReport,

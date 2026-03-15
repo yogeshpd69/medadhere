@@ -80,35 +80,45 @@ class _PatientDashboardState extends State<PatientDashboard> {
           )
         ],
       ),
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
-        child: _pages[_currentIndex],
-      ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      floatingActionButton: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            FloatingActionButton(
-              heroTag: 'sos_btn',
-              backgroundColor: Colors.red,
-              onPressed: _sendingSos ? null : _handleEmergency,
-              child: _sendingSos 
-                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                : const Icon(Icons.emergency_rounded, color: Colors.white),
+      body: Column(
+        children: [
+          // Quick Actions Header
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.teal.shade50,
+              border: Border(bottom: BorderSide(color: Colors.teal.shade100)),
             ),
-            FloatingActionButton.extended(
-              heroTag: 'patient_chatbot',
-              backgroundColor: Colors.teal,
-              onPressed: () {
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const ChatbotScreen(role: 'patient')));
-              },
-              icon: const Icon(Icons.chat_bubble_outline, color: Colors.white),
-              label: Text(t('chatbot.ai_assistant'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _quickActionBtn(
+                    label: t('chatbot.ai_assistant'),
+                    icon: Icons.auto_awesome,
+                    color: Colors.teal,
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChatbotScreen(role: 'patient'))),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _quickActionBtn(
+                    label: t('emergency.sos'),
+                    icon: Icons.emergency_rounded,
+                    color: Colors.red,
+                    onTap: _sendingSos ? null : _handleEmergency,
+                    isLoading: _sendingSos,
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+          Expanded(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 300),
+              child: _pages[_currentIndex],
+            ),
+          ),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _currentIndex,
@@ -120,6 +130,35 @@ class _PatientDashboardState extends State<PatientDashboard> {
           NavigationDestination(icon: const Icon(Icons.notifications_outlined), selectedIcon: const Icon(Icons.notifications, color: Colors.teal), label: t('patient.tab.alerts')),
           NavigationDestination(icon: const Icon(Icons.person_outline), selectedIcon: const Icon(Icons.person, color: Colors.teal), label: t('patient.tab.profile')),
         ],
+      ),
+    );
+  }
+
+  Widget _quickActionBtn({required String label, required IconData icon, required Color color, required VoidCallback? onTap, bool isLoading = false}) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: color.withOpacity(0.3)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (isLoading)
+                const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.red))
+              else
+                Icon(icon, color: color, size: 18),
+              const SizedBox(width: 6),
+              Text(label, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 13)),
+            ],
+          ),
+        ),
       ),
     );
   }

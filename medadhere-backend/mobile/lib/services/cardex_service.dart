@@ -38,4 +38,75 @@ class CardexService {
       return {"success": false, "message": "Connection error"};
     }
   }
+
+  /// Nurse: Log a dose administration
+  static Future<Map<String, dynamic>> logDose({
+    required String patientId,
+    required String scheduleId,
+    required String doseId,
+    required String status,
+  }) async {
+    final token = await AuthService.getToken();
+    if (token == null) return {"success": false, "message": "Unauthorized"};
+
+    try {
+      final response = await http.post(
+        Uri.parse("${ApiConfig.baseUrl}/nurse/doses/log"),
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer $token",
+        },
+        body: jsonEncode({
+          "patientId": patientId,
+          "scheduleId": scheduleId,
+          "doseId": doseId,
+          "status": status,
+        }),
+      );
+      final data = jsonDecode(response.body);
+      return {"success": response.statusCode == 200, "message": data['message'] ?? "Error"};
+    } catch (e) {
+      return {"success": false, "message": "Connection error"};
+    }
+  }
+
+  /// Doctor: Add a new medication order (creates a schedule)
+  static Future<Map<String, dynamic>> addMedicationOrder({
+    required String patientId,
+    required List<Map<String, dynamic>> medications, // List of {name, dosage, route, instructions, durationDays}
+    String? diagnosis,
+    String? diet,
+    String? specialAdvice,
+  }) async {
+    final token = await AuthService.getToken();
+    if (token == null) return {"success": false, "message": "Unauthorized"};
+
+    try {
+      final response = await http.post(
+        Uri.parse("${ApiConfig.baseUrl}/doctor/schedules"),
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer $token",
+        },
+        body: jsonEncode({
+          "patientId": patientId,
+          "diagnosis": diagnosis,
+          "diet": diet,
+          "specialAdvice": specialAdvice,
+          "doses": medications.map((m) => {
+            "medicineName": m['name'],
+            "dosage": m['dosage'],
+            "route": m['route'],
+            "instructions": m['instructions'],
+            "durationDays": m['durationDays'],
+            "dateStarted": DateTime.now().toString().split(' ')[0],
+          }).toList()
+        }),
+      );
+      final data = jsonDecode(response.body);
+      return {"success": response.statusCode == 201, "message": data['message'] ?? "Error"};
+    } catch (e) {
+      return {"success": false, "message": "Connection error"};
+    }
+  }
 }

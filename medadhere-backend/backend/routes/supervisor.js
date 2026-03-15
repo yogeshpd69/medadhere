@@ -13,17 +13,20 @@ router.get("/profile", ctrl.getProfile);
 router.get("/doctors",           ctrl.getDoctors);
 router.post("/doctors",          ctrl.createDoctor);
 router.patch("/doctors/:uid",    ctrl.updateDoctor);
+router.delete("/doctors/:uid",   ctrl.deleteDoctor);
 
 // ─── Nurse Management ─────────────────────────────────────────
 router.get("/nurses",            ctrl.getNurses);
 router.post("/nurses",           ctrl.createNurse);
 router.patch("/nurses/:uid",     ctrl.updateNurse);
+router.delete("/nurses/:uid",    ctrl.deleteNurse);
 
 // ─── Patient Management ───────────────────────────────────────
 router.get("/patients",                        ctrl.getPatients);
 router.post("/patients",                       ctrl.createPatient);
 router.patch("/patients/:uid",                 ctrl.updatePatient);
 router.patch("/patients/:uid/deactivate",      ctrl.deactivatePatient);
+router.delete("/patients/:uid",               ctrl.deletePatient);
 
 // ─── Assignments ──────────────────────────────────────────────
 router.post("/assignments",          ctrl.assignNurseToPatient);

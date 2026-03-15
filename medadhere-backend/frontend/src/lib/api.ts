@@ -57,9 +57,17 @@ export const supervisorApi = {
     body: JSON.stringify(data),
   }),
 
+  deleteDoctor: (uid: string) => apiFetch(`/supervisor/doctors/${uid}`, { method: "DELETE" }), 
+
   addPatient: (patient: any) => apiFetch("/supervisor/patients", {
     method: "POST",
     body: JSON.stringify(patient),
+  }),
+  deletePatient: (uid: string) => apiFetch(`/supervisor/patients/${uid}`, { method: "DELETE" }),
+  deactivatePatient: (uid: string) => apiFetch(`/supervisor/patients/${uid}/deactivate`, { method: "PATCH" }),
+  updatePatient: (uid: string, data: any) => apiFetch(`/supervisor/patients/${uid}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
   }),
   getPatientAdherence: (uid: string) => apiFetch(`/supervisor/patients/${uid}/adherence`),
   

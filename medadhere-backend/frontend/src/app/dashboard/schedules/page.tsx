@@ -115,7 +115,9 @@ function AssignNurseModal({ onClose }: { onClose: () => void }) {
             alert("Nurse assigned successfully!");
             onClose();
         } catch (err: any) {
-            alert(err.message || "Failed to assign nurse");
+            console.error(err);
+            const errorMsg = err.response?.data?.error || err.message || "Failed to assign nurse";
+            alert(`Assignment Error: ${errorMsg}`);
         }
     };
 

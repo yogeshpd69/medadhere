@@ -70,6 +70,18 @@ class AuthService {
     return prefs.getString(tokenKey);
   }
 
+  /// Gets the stored role
+  static Future<String?> getRole() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(roleKey);
+  }
+
+  /// Gets the stored UID
+  static Future<String?> getUid() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(uidKey);
+  }
+
   /// Updates FCM Token on the backend
   static Future<void> updateFCMToken(String fcmToken) async {
     final token = await getToken();

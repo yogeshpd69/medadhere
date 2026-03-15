@@ -1,38 +1,100 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import '../../main.dart';
+import '../../api_config.dart';
+import '../../services/auth_service.dart';
 import '../shared/patient_cardex_screen.dart';
 
-class PatientsTab extends StatelessWidget {
+class PatientsTab extends StatefulWidget {
   const PatientsTab({super.key});
+
+  @override
+  State<PatientsTab> createState() => _PatientsTabState();
+}
+
+class _PatientsTabState extends State<PatientsTab> {
+  bool _loading = true;
+  String _role = 'nurse';
+  List<Map<String, dynamic>> _patients = [];
+
+  Color get primaryColor => _role == 'doctor' ? Colors.deepOrange : Colors.indigo;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchPatients();
+  }
+
+  Future<void> _fetchPatients() async {
+    final token = await AuthService.getToken();
+    if (token == null) return;
+
+    try {
+      final role = await AuthService.getRole();
+      final endpoint = role == 'doctor' ? '/doctor/patients' : '/nurse/patients';
+      final response = await http.get(
+        Uri.parse('${ApiConfig.baseUrl}$endpoint'),
+        headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+      );
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final List<Map<String, dynamic>> patients = [];
+        for (final p in (data['patients'] ?? [])) {
+          patients.add({
+            'name': p['fullName'] ?? 'Unknown',
+            'id': p['patientId'] ?? p['id'] ?? '',
+            'uid': p['id'] ?? '',
+            'location': p['location'] ?? p['ward'] ?? 'Ward —',
+            'status': (p['diagnosedDiseases'] != null && (p['diagnosedDiseases'] as List).isNotEmpty) ? 'Has Diagnosis' : 'Stable',
+            'bloodGroup': p['bloodGroup'] ?? '',
+            'gender': p['gender'] ?? '',
+          });
+        }
+        if (mounted) setState(() { _patients = patients; _loading = false; });
+      } else {
+        if (mounted) setState(() => _loading = false);
+      }
+    } catch (e) {
+      print('Error fetching patients: $e');
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = LocaleProvider.of(context).t;
-    final patients = [
-      _Patient('Ram Bahadur Thapa', 'P001', 'Ward 3, Bed 12', 3, 'Critical'),
-      _Patient('Gita Sharma', 'P002', 'Ward 3, Bed 14', 1, 'Stable'),
-      _Patient('Hari Krishna', 'P003', 'ICU, Bed 2', 5, 'Critical'),
-      _Patient('Sita Devi', 'P004', 'Ward 1, Bed 5', 2, 'Stable'),
-      _Patient('Bikram Singh', 'P005', 'Ward 2, Bed 8', 4, 'Stable'),
-    ];
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Row(
-          children: [
-            Expanded(child: _summaryCard(t('nurse.total'), '${patients.length}', Icons.people, Colors.indigo)),
-            const SizedBox(width: 12),
-            Expanded(child: _summaryCard(t('nurse.critical'), '${patients.where((p) => p.status == "Critical").length}', Icons.warning_amber_rounded, Colors.red)),
-            const SizedBox(width: 12),
-            Expanded(child: _summaryCard(t('nurse.pending'), '${patients.fold<int>(0, (sum, p) => sum + p.pendingDoses)}', Icons.pending_actions, Colors.orange)),
-          ],
-        ),
-        const SizedBox(height: 20),
-        Text(t('nurse.patient_list'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 12),
-        ...patients.map((p) => _patientCard(context, p, t)),
-      ],
+    if (_loading) return const Center(child: CircularProgressIndicator());
+
+    return RefreshIndicator(
+      onRefresh: _fetchPatients,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Row(
+            children: [
+              Expanded(child: _summaryCard(t('nurse.total'), '${_patients.length}', Icons.people, primaryColor)),
+              const SizedBox(width: 12),
+              Expanded(child: _summaryCard(t('nurse.critical'), '0', Icons.warning_amber_rounded, Colors.red)),
+              const SizedBox(width: 12),
+              Expanded(child: _summaryCard(t('nurse.pending'), '—', Icons.pending_actions, Colors.orange)),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Text(t('nurse.patient_list'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 12),
+          if (_patients.isEmpty)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Text('No patients assigned yet.', style: TextStyle(color: Colors.grey.shade500)),
+              ),
+            )
+          else
+            ..._patients.map((p) => _patientCard(context, p, t)),
+        ],
+      ),
     );
   }
 
@@ -55,8 +117,7 @@ class PatientsTab extends StatelessWidget {
     );
   }
 
-  Widget _patientCard(BuildContext context, _Patient p, String Function(String) t) {
-    final isCritical = p.status == 'Critical';
+  Widget _patientCard(BuildContext context, Map<String, dynamic> p, String Function(String) t) {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: InkWell(
@@ -66,9 +127,9 @@ class PatientsTab extends StatelessWidget {
             context,
             MaterialPageRoute(
               builder: (context) => PatientCardexScreen(
-                patientId: p.id,
-                patientName: p.name,
-                location: p.location,
+                patientId: p['uid'].isNotEmpty ? p['uid'] : p['id'],
+                patientName: p['name'],
+                location: p['location'],
               ),
             ),
           );
@@ -79,45 +140,30 @@ class PatientsTab extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 24,
-                backgroundColor: isCritical ? Colors.red.shade100 : Colors.indigo.shade100,
-                child: Text(p.name[0], style: TextStyle(fontWeight: FontWeight.bold, color: isCritical ? Colors.red.shade800 : Colors.indigo.shade800)),
+                backgroundColor: primaryColor.withOpacity(0.1),
+                child: Text(p['name'][0], style: TextStyle(fontWeight: FontWeight.bold, color: primaryColor)),
               ),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(child: Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15))),
-                        if (isCritical) Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(color: Colors.red.shade50, borderRadius: BorderRadius.circular(8)),
-                          child: Text(t('nurse.critical').toUpperCase(), style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.red.shade700)),
-                        ),
-                      ],
-                    ),
+                    Text(p['name'], style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                     const SizedBox(height: 4),
-                    Text('ID: ${p.id} • ${p.location}', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                    Text('ID: ${p['id']} • ${p['location']}', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                    if (p['bloodGroup'].isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text('Blood: ${p['bloodGroup']}', style: TextStyle(fontSize: 11, color: Colors.grey.shade500)),
+                      ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(color: Colors.orange.shade50, borderRadius: BorderRadius.circular(12)),
-                child: Text('${p.pendingDoses}', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.orange.shade800)),
-              ),
+              const Icon(Icons.chevron_right, color: Colors.grey),
             ],
           ),
         ),
       ),
     );
   }
-}
-
-class _Patient {
-  final String name, id, location, status;
-  final int pendingDoses;
-  const _Patient(this.name, this.id, this.location, this.pendingDoses, this.status);
 }

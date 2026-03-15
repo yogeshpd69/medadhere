@@ -68,37 +68,22 @@ export default function Home() {
                 <path d="M12 5 9.04 7.96a2.17 2.17 0 0 0 0 3.08v0c.82.82 2.13.85 3 .07l2.07-1.9a2.82 2.82 0 0 1 3.79 0l2.96 2.66" />
               </svg>
             </div>
-            <h2 className="text-2xl font-bold text-foreground capitalize">{role} Portal</h2>
+            <h2 className="text-2xl font-bold text-foreground">Supervisor Portal</h2>
             <p className="text-sm text-muted-foreground mt-1">Authenticate to manage your hospital</p>
           </div>
 
           <form className="flex flex-col gap-4" onSubmit={handleLogin}>
             {error && <div className="p-3 text-sm rounded bg-red-500/10 text-red-500 border border-red-500/20">{error}</div>}
-            
-            <div className="space-y-2">
-              <label className="text-sm font-medium leading-none text-foreground">Select Role</label>
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-                className="flex h-11 w-full rounded-xl border border-input bg-card/50 px-4 py-2 text-sm focus:ring-2 focus:ring-teal-500 transition-all font-medium"
-              >
-                <option value="supervisor">Supervisor</option>
-                <option value="nurse">Nurse</option>
-                <option value="doctor">Doctor</option>
-              </select>
-            </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium leading-none text-foreground">
-                {role === 'nurse' ? 'Nurse ID' : role === 'doctor' ? 'Doctor ID' : 'Email Address'}
-              </label>
+              <label className="text-sm font-medium leading-none text-foreground">Email Address</label>
               <input
-                type={['nurse', 'doctor'].includes(role) ? "text" : "email"}
+                type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="flex h-11 w-full rounded-xl border border-input bg-card/50 px-4 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all font-medium"
-                placeholder={role === 'nurse' ? "e.g. N001" : role === 'doctor' ? "e.g. D001" : "admin@hospital.com"}
+                placeholder="admin@hospital.com"
               />
             </div>
 

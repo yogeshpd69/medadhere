@@ -61,7 +61,7 @@ async function seedDoctors() {
       createdAt: new Date().toISOString(),
     });
 
-    console.log(`✅ Created Doctor: ${doc.fullName} (${doc.doctorId})`);
+    console.log(`Created Doctor: ${doc.fullName} (${doc.doctorId})`);
     console.log(`   Login ID: ${doc.doctorId}`);
     console.log(`   Password: ${doc.password}\n`);
   }

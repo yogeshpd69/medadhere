@@ -15,7 +15,7 @@ export default function NursesPage() {
         email: "",
         phone: "",
         department: "Ward 1",
-        password: "password123", // Default for now
+        password: "", 
     });
 
     useEffect(() => {
@@ -39,7 +39,7 @@ export default function NursesPage() {
             await supervisorApi.addNurse(formData);
             setShowModal(false);
             fetchNurses();
-            setFormData({ fullName: "", nurseId: "", email: "", phone: "", department: "Ward 1", password: "password123" });
+            setFormData({ fullName: "", nurseId: "", email: "", phone: "", department: "Ward 1", password: "" });
         } catch (err) {
             alert("Failed to add nurse");
         }
@@ -101,7 +101,23 @@ export default function NursesPage() {
                                 <tr><td colSpan={5} className="px-6 py-8 text-center text-muted-foreground italic">No nurses found yet.</td></tr>
                             ) : (
                                 nurses.map((n) => (
-                                    <NurseRow key={n.uid} uid={n.uid} name={n.fullName} id={n.nurseId} email={n.email} phone={n.phone} dept={n.department} createdAt={n.createdAt} onEdit={() => { setEditNurse(n); setShowEditModal(true); }} />
+                                    <NurseRow 
+                                        key={n.uid} 
+                                        uid={n.uid} 
+                                        name={n.fullName} 
+                                        id={n.nurseId} 
+                                        email={n.email} 
+                                        phone={n.phone} 
+                                        dept={n.department} 
+                                        createdAt={n.createdAt} 
+                                        onEdit={() => { setEditNurse(n); setShowEditModal(true); }}
+                                        onDelete={async () => {
+                                            if (confirm("Are you sure? This will permanently delete the nurse.")) {
+                                                await supervisorApi.deleteNurse(n.uid);
+                                                fetchNurses();
+                                            }
+                                        }}
+                                    />
                                 ))
                             )}
                         </tbody>
@@ -137,7 +153,7 @@ export default function NursesPage() {
     );
 }
 
-function NurseRow({ uid, name, id, email, phone, dept, createdAt, onEdit }: { uid: string, name: string, id: string, email: string, phone: string, dept: string, createdAt: string, onEdit: () => void }) {
+function NurseRow({ uid, name, id, email, phone, dept, createdAt, onEdit, onDelete }: { uid: string, name: string, id: string, email: string, phone: string, dept: string, createdAt: string, onEdit: () => void, onDelete: () => void }) {
     const since = createdAt ? new Date(createdAt).getFullYear() : "N/A";
     return (
         <tr className="hover:bg-muted/30 transition-colors group">
@@ -167,9 +183,14 @@ function NurseRow({ uid, name, id, email, phone, dept, createdAt, onEdit }: { ui
                 </span>
             </td>
             <td className="px-6 py-4 whitespace-nowrap text-right">
-                <button onClick={onEdit} className="text-muted-foreground hover:text-teal-600 dark:hover:text-teal-400 transition-colors p-2 opacity-0 group-hover:opacity-100 focus:opacity-100">
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
-                </button>
+                <div className="flex justify-end gap-2 px-6">
+                    <button onClick={onEdit} className="text-muted-foreground hover:text-teal-600 dark:hover:text-teal-400 transition-colors p-2 opacity-0 group-hover:opacity-100 focus:opacity-100">
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                    </button>
+                    <button onClick={onDelete} className="text-muted-foreground hover:text-red-600 transition-colors p-2 opacity-0 group-hover:opacity-100 focus:opacity-100">
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                    </button>
+                </div>
             </td>
         </tr>
     );
@@ -205,9 +226,19 @@ function AddNurseForm({ formData, setFormData, onSubmit, onCancel }: any) {
                 <label className="text-sm font-medium">Nurse ID</label>
                 <input name="nurseId" value={formData.nurseId} onChange={handleChange} required className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm" placeholder="N001" />
             </div>
+            <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-2">
+                    <label className="text-sm font-medium">Phone Number</label>
+                    <input name="phone" value={formData.phone} onChange={handleChange} required className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm" placeholder="98XXXXXXXX" />
+                </div>
+                <div className="grid gap-2">
+                    <label className="text-sm font-medium">Email Address</label>
+                    <input name="email" type="email" value={formData.email} onChange={handleChange} required className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm" placeholder="nurse@hospital.com" />
+                </div>
+            </div>
             <div className="grid gap-2">
-                <label className="text-sm font-medium">Phone Number</label>
-                <input name="phone" value={formData.phone} onChange={handleChange} required className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm" placeholder="98XXXXXXXX" />
+                <label className="text-sm font-medium">Set Password</label>
+                <input name="password" type="password" value={formData.password} onChange={handleChange} required className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm" placeholder="••••••••" />
             </div>
             <div className="grid gap-2">
                 <label className="text-sm font-medium">Department</label>

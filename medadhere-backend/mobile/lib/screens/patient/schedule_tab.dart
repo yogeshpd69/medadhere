@@ -30,40 +30,74 @@ class _ScheduleTabState extends State<ScheduleTab> {
     if (token == null) return;
 
     try {
-      // Fetch patient's own schedule
       final schedRes = await http.get(
-        Uri.parse('${ApiConfig.baseUrl}/patient/schedules'),
+        Uri.parse('${ApiConfig.baseUrl}/patient/medications'),
         headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
       );
 
       if (schedRes.statusCode == 200) {
         final data = jsonDecode(schedRes.body);
-        final schedules = data['schedules'] ?? [];
-        final List<Map<String, dynamic>> meds = [];
-        int taken = 0;
-        int total = 0;
+        final schedules = data['medications'] ?? [];
+        
+        final String todayStr = DateTime.now().toIso8601String().split('T').first;
+        final List<Map<String, dynamic>> groupedMeds = [];
+        int takenOverall = 0;
+        int totalOverall = 0;
 
         for (final sched in schedules) {
-          for (final dose in (sched['doses'] ?? [])) {
-            total++;
-            final isTaken = dose['status'] == 'taken';
-            if (isTaken) taken++;
-            meds.add({
-              'name': dose['medicineName'] ?? 'Unknown',
-              'dose': dose['dosage'] ?? '',
-              'time': dose['scheduledAt']?.toString().split('T').last.substring(0, 5) ?? '--:--',
-              'instructions': dose['instructions'] ?? '',
-              'taken': isTaken,
-            });
+          final createdAt = DateTime.parse(sched['createdAt']);
+          final allDoses = sched['doses'] ?? [];
+
+          // Group by medicine name for the UI
+          final Map<String, Map<String, dynamic>> todayMedsMap = {};
+
+          for (final dose in allDoses) {
+            final doseDate = dose['scheduledAt']?.toString().split('T').first;
+            
+            // Calculate overall adherence stats from all doses
+            totalOverall++;
+            if (dose['status'] == 'taken') takenOverall++;
+
+            // Only process today's doses for the dashboard list
+            if (doseDate == todayStr) {
+              final name = dose['medicineName'] ?? 'Unknown';
+              if (!todayMedsMap.containsKey(name)) {
+                todayMedsMap[name] = {
+                  'name': name,
+                  'dose': dose['dosage'] ?? '',
+                  'instructions': dose['instructions'] ?? '',
+                  'totalToday': 0,
+                  'takenToday': 0,
+                  'times': [],
+                  'durationDays': 0, // We need to estimate or get this
+                  'daysRemaining': 0,
+                };
+              }
+
+              todayMedsMap[name]!['totalToday']++;
+              if (dose['status'] == 'taken') todayMedsMap[name]!['takenToday']++;
+              
+              final time = dose['scheduledAt']?.toString().split('T').last.substring(0, 5) ?? '--:--';
+              todayMedsMap[name]!['times'].add({'time': time, 'status': dose['status']});
+            }
           }
+
+          todayMedsMap.forEach((key, value) {
+            // Calculate remaining days if we have doses beyond today
+            final lastDoseDate = allDoses.isEmpty ? DateTime.now() : DateTime.parse(allDoses.last['scheduledAt']);
+            final diff = lastDoseDate.difference(DateTime.now()).inDays + 1;
+            value['daysRemaining'] = diff > 0 ? diff : 0;
+            
+            groupedMeds.add(value);
+          });
         }
 
         if (mounted) {
           setState(() {
-            _meds = meds;
-            _totalDoses = total;
-            _takenDoses = taken;
-            _adherenceRate = total > 0 ? (taken / total) * 100 : 0;
+            _meds = groupedMeds;
+            _totalDoses = totalOverall;
+            _takenDoses = takenOverall;
+            _adherenceRate = totalOverall > 0 ? (takenOverall / totalOverall) * 100 : 0;
             _loading = false;
           });
         }
@@ -145,17 +179,25 @@ class _ScheduleTabState extends State<ScheduleTab> {
         if (_meds.isEmpty)
           Center(child: Text('No medications scheduled.', style: TextStyle(color: Colors.grey.shade500))),
 
-        ..._meds.map((m) => _medCard(m['name'], m['dose'], m['time'], m['instructions'], m['taken'], t)),
+        ..._meds.map((m) => _medCard(m, t)),
       ],
     );
   }
 
-  Widget _medCard(String name, String dose, String time, String instruction, bool taken, String Function(String) t) {
+  Widget _medCard(Map<String, dynamic> m, String Function(String) t) {
+    final name = m['name'];
+    final dose = m['dose'];
+    final instr = m['instructions'];
+    final taken = m['takenToday'];
+    final total = m['totalToday'];
+    final allTaken = taken == total && total > 0;
+    final daysLeft = m['daysRemaining'];
+
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: taken ? Colors.green.shade200 : Colors.orange.shade200),
+        side: BorderSide(color: allTaken ? Colors.teal.shade200 : Colors.orange.shade200, width: 1.5),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -164,12 +206,12 @@ class _ScheduleTabState extends State<ScheduleTab> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: taken ? Colors.green.shade50 : Colors.orange.shade50,
+                color: allTaken ? Colors.teal.shade50 : Colors.orange.shade50,
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Icon(
-                taken ? Icons.check_circle_rounded : Icons.access_time_filled_rounded,
-                color: taken ? Colors.green : Colors.orange,
+                allTaken ? Icons.verified_rounded : Icons.pending_actions_rounded,
+                color: allTaken ? Colors.teal : Colors.orange,
                 size: 28,
               ),
             ),
@@ -178,25 +220,36 @@ class _ScheduleTabState extends State<ScheduleTab> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+                      if (daysLeft > 0)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(color: Colors.blue.shade50, borderRadius: BorderRadius.circular(4)),
+                          child: Text('$daysLeft days left', style: TextStyle(fontSize: 10, color: Colors.blue.shade700, fontWeight: FontWeight.bold)),
+                        ),
+                    ],
+                  ),
                   const SizedBox(height: 2),
-                  Text('$dose ${instruction.isNotEmpty ? "- $instruction" : ""}', style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
-                  const SizedBox(height: 6),
+                  Text('$dose - $instr', style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
+                  const SizedBox(height: 8),
                   Row(
                     children: [
-                      Icon(Icons.schedule, size: 14, color: Colors.grey.shade500),
+                      Icon(Icons.checklist_rtl_rounded, size: 14, color: Colors.grey.shade500),
                       const SizedBox(width: 4),
-                      Text(time, style: const TextStyle(fontWeight: FontWeight.w500, color: Colors.teal)),
+                      Text('$taken / $total ${t('schedule.taken').toLowerCase()}', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.teal)),
                       const SizedBox(width: 12),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: taken ? Colors.green.shade50 : Colors.orange.shade50,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          taken ? t('schedule.taken') : t('schedule.pending'),
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: taken ? Colors.green : Colors.orange),
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(2),
+                          child: LinearProgressIndicator(
+                            value: total > 0 ? taken / total : 0,
+                            backgroundColor: Colors.grey.shade100,
+                            minHeight: 4,
+                            valueColor: AlwaysStoppedAnimation<Color>(allTaken ? Colors.teal : Colors.orange),
+                          ),
                         ),
                       ),
                     ],

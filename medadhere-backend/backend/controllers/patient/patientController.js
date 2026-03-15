@@ -1,6 +1,9 @@
 const { db, COLLECTIONS } = require("../../config/firebase");
 const { asyncHandler } = require("../../middleware/errorHandler");
 const { askHealthChatbot } = require("../../services/chatbotService");
+const { addMessageToConversation, getConversationHistory } = require("../../services/conversationService");
+const { generateAnalyticsDashboard } = require("../../utils/analyticsUtils");
+const { getDoseLogsWithDateRange, getDoseLogsForDateRange } = require("../../utils/doseLogQuery");
 const { notifyEmergency } = require("../../services/notificationService");
 
 // PATCH /patient/profile  → Update own profile (limited fields)
@@ -54,11 +57,15 @@ const getCurrentMedications = asyncHandler(async (req, res) => {
   const medications = [];
   for (const schedDoc of schedSnap.docs) {
     const sched = schedDoc.data();
-    // Return only upcoming/pending doses
-    const pending = (sched.doses || []).filter((d) => d.status === "pending");
-    if (pending.length > 0) {
-      medications.push({ scheduleId: schedDoc.id, doses: pending });
-    }
+    // Return schedule metadata along with doses
+    medications.push({
+      scheduleId: schedDoc.id,
+      createdAt: sched.createdAt,
+      diagnosis: sched.diagnosis,
+      diet: sched.diet,
+      specialAdvice: sched.specialAdvice,
+      doses: sched.doses || [] // Return all doses so client can filter by date if needed, or filter here
+    });
   }
 
   res.json({ medications });
@@ -66,31 +73,83 @@ const getCurrentMedications = asyncHandler(async (req, res) => {
 
 // GET /patient/adherence  → Adherence history (date-filtered optional)
 const getAdherenceHistory = asyncHandler(async (req, res) => {
-  const { from, to } = req.query; // optional: YYYY-MM-DD
+  const { from, to, detailed, paginate, cursor } = req.query;
+  // from/to: YYYY-MM-DD format
+  // detailed=true: Include analytics
+  // paginate=true: Use cursor-based pagination
+  // cursor: Base64 encoded document snapshot (for pagination)
 
-  let query = db
-    .collection(COLLECTIONS.DOSE_LOGS)
-    .where("patientId", "==", req.user.uid)
-    .orderBy("loggedAt", "desc");
+  try {
+    let logs;
 
-  const logsSnap = await query.get();
-  let logs = logsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    // Use pagination if requested
+    if (paginate === "true") {
+      const result = await getDoseLogsWithDateRange(req.user.uid, {
+        dateFrom: from,
+        dateTo: to,
+        limit: 50,
+        cursor: cursor ? JSON.parse(Buffer.from(cursor, 'base64').toString()) : null,
+      });
 
-  // Filter by date range client-side (Firestore free tier avoids composite indexes)
-  if (from) logs = logs.filter((l) => l.loggedAt >= from);
-  if (to)   logs = logs.filter((l) => l.loggedAt <= to + "T23:59:59");
+      const total = result.logs.length;
+      const taken = result.logs.filter(l => l.status === "taken").length;
+      const delayed = result.logs.filter(l => l.status === "delayed").length;
+      const missed = result.logs.filter(l => l.status === "missed").length;
+      const skipped = result.logs.filter(l => l.status === "skipped").length;
 
-  const total   = logs.length;
-  const taken   = logs.filter((l) => l.status === "taken").length;
-  const delayed = logs.filter((l) => l.status === "delayed").length;
-  const missed  = logs.filter((l) => l.status === "missed").length;
-  const skipped = logs.filter((l) => l.status === "skipped").length;
+      const response = {
+        adherenceRate: total > 0 ? ((taken / total) * 100).toFixed(1) + "%" : "N/A",
+        total,
+        taken,
+        delayed,
+        missed,
+        skipped,
+        logs: result.logs,
+        hasMore: result.hasMore,
+        nextCursor: result.nextCursor ? Buffer.from(JSON.stringify(result.nextCursor)).toString('base64') : null,
+      };
 
-  res.json({
-    adherenceRate: total > 0 ? ((taken / total) * 100).toFixed(1) + "%" : "N/A",
-    total, taken, delayed, missed, skipped,
-    logs,
-  });
+      return res.json(response);
+    }
+
+    // Get all logs for date range (for analytics)
+    logs = await getDoseLogsForDateRange(req.user.uid, from, to);
+
+    const total = logs.length;
+    const taken = logs.filter(l => l.status === "taken").length;
+    const delayed = logs.filter(l => l.status === "delayed").length;
+    const missed = logs.filter(l => l.status === "missed").length;
+    const skipped = logs.filter(l => l.status === "skipped").length;
+
+    const basicResponse = {
+      adherenceRate: total > 0 ? ((taken / total) * 100).toFixed(1) + "%" : "N/A",
+      total,
+      taken,
+      delayed,
+      missed,
+      skipped,
+      logs: logs.slice(0, 50), // Return last 50 for mobile app
+    };
+
+    // If detailed analytics requested
+    if (detailed === "true" && logs.length > 0) {
+      const analytics = generateAnalyticsDashboard(logs);
+      return res.json({
+        ...basicResponse,
+        analytics,
+      });
+    }
+
+    res.json(basicResponse);
+  } catch (error) {
+    if (error.message.includes("composite index")) {
+      return res.status(503).json({
+        message: "Complex queries require composite index setup. See Firebase Console.",
+        hint: "Set up composite index: patientId + loggedAt",
+      });
+    }
+    throw error;
+  }
 });
 
 // GET /patient/reports  → Lab reports and billing uploaded by supervisor
@@ -129,27 +188,53 @@ const markNotificationRead = asyncHandler(async (req, res) => {
 // POST /patient/chatbot  → Ask health assistant a question
 const chatWithBot = asyncHandler(async (req, res) => {
   const t = req.t;
-  const { message, conversationHistory } = req.body;
+  const { message, useServerHistory } = req.body;
 
   if (!message || !message.trim()) {
     return res.status(400).json({ message: "Message is required." });
   }
 
   try {
+    // Fetch conversation history from server if requested
+    let conversationHistory = [];
+    if (useServerHistory) {
+      const histResult = await getConversationHistory(req.user.uid);
+      if (histResult.found) {
+        conversationHistory = histResult.history;
+      }
+    }
+
     const { reply, updatedHistory } = await askHealthChatbot(
       message,
-      conversationHistory || []
+      conversationHistory
     );
+
+    // Save to persistent storage
+    await addMessageToConversation(req.user.uid, "patient", message, reply);
 
     res.json({
       reply,
       disclaimer: t("chatbot.disclaimer"),
-      updatedHistory,  // Flutter app stores this and sends back next turn
+      updatedHistory,  // Also return for backward compatibility if client wants to manage local history
+      savedServer: true,
     });
   } catch (err) {
-    console.error("[chatbot]", err.message);
+    console.error("[patient chatbot]", err.message);
     res.status(503).json({ message: t("chatbot.error") });
   }
+});
+
+// GET /patient/chatbot/history  → Retrieve conversation history from server
+const getChatbotHistory = asyncHandler(async (req, res) => {
+  const { date } = req.query; // optional: YYYY-MM-DD
+  const histResult = await getConversationHistory(req.user.uid, date);
+  
+  res.json({
+    history: histResult.history,
+    found: histResult.found,
+    createdAt: histResult.createdAt,
+    date: date || new Date().toISOString().split('T')[0],
+  });
 });
 
 // POST /patient/emergency  → Trigger SOS alert
@@ -223,6 +308,6 @@ module.exports = {
   getNotifications,
   markNotificationRead,
   chatWithBot,
+  getChatbotHistory,
   triggerEmergency,
 };
-

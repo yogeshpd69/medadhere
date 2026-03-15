@@ -42,7 +42,13 @@ const verifyToken = async (req, res, next) => {
     if (isFirebaseToken && !role) {
       // Check if there's a doctor doc for this UID first
       const doctorSnap = await db.collection(COLLECTIONS.DOCTORS).doc(uid).get();
-      role = doctorSnap.exists ? "doctor" : "supervisor";
+      if (doctorSnap.exists) {
+        role = "doctor";
+        console.log(`[auth] Resolved role manually: doctor for UID ${uid}`);
+      } else {
+        role = "supervisor";
+        console.log(`[auth] Resolved role manually: supervisor for UID ${uid}`);
+      }
     }
 
     if (role === "supervisor") {
@@ -93,9 +99,10 @@ const verifyToken = async (req, res, next) => {
 //        requireRole("supervisor", "nurse")
 // ─────────────────────────────────────────────────────────────
 const requireRole = (...roles) => {
+  const allowedRoles = roles.flat();
   return (req, res, next) => {
     const t = req.t;
-    if (!req.user || !roles.includes(req.user.role)) {
+    if (!req.user || !allowedRoles.includes(req.user.role)) {
       return res.status(403).json({ message: t("auth.unauthorized") });
     }
     next();

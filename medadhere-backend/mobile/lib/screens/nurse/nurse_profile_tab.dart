@@ -1,14 +1,73 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import '../../main.dart';
+import '../../api_config.dart';
+import '../../services/auth_service.dart';
 import '../landing_screen.dart';
 
-class NurseProfileTab extends StatelessWidget {
-  const NurseProfileTab({super.key});
+class StaffProfileTab extends StatefulWidget {
+  const StaffProfileTab({super.key});
+
+  @override
+  State<StaffProfileTab> createState() => _StaffProfileTabState();
+}
+
+class _StaffProfileTabState extends State<StaffProfileTab> {
+  bool _loading = true;
+  String _role = 'nurse';
+  Map<String, dynamic>? _profile;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchProfile();
+  }
+
+  Future<void> _fetchProfile() async {
+    final token = await AuthService.getToken();
+    final role = await AuthService.getRole() ?? 'nurse';
+    if (token == null) return;
+
+    try {
+      if (mounted) setState(() => _role = role);
+      final endpoint = role == 'doctor' ? '/doctor/profile' : '/nurse/profile';
+      final response = await http.get(
+        Uri.parse('${ApiConfig.baseUrl}$endpoint'),
+        headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (mounted) {
+          setState(() {
+            _profile = role == 'doctor' ? data['doctor'] : data['nurse'];
+            _loading = false;
+          });
+        }
+      } else {
+        if (mounted) setState(() => _loading = false);
+      }
+    } catch (e) {
+      print('Error fetching profile: $e');
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final locale = LocaleProvider.of(context);
     final t = locale.t;
+    final primaryColor = _role == 'doctor' ? Colors.deepOrange : Colors.indigo;
+
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_profile == null) return const Center(child: Text("Failed to load profile"));
+
+    final name = _profile?['fullName'] ?? 'Unknown User';
+    final uid = _profile?['uid'] ?? _profile?['id'] ?? 'N/A';
+    final department = _profile?['department'] ?? _profile?['specialty'] ?? 'General';
+    final email = _profile?['email'] ?? 'N/A';
+    final phone = _profile?['phone'] ?? 'N/A';
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -17,7 +76,7 @@ class NurseProfileTab extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
-            gradient: LinearGradient(colors: [Colors.indigo.shade400, Colors.indigo.shade600]),
+            gradient: LinearGradient(colors: [primaryColor.shade400, primaryColor.shade600]),
             borderRadius: BorderRadius.circular(20),
           ),
           child: Row(
@@ -32,9 +91,9 @@ class NurseProfileTab extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Nurse Anita Rai', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
+                    Text(name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
                     const SizedBox(height: 4),
-                    Text('ID: N001 • Ward 3', style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 13)),
+                    Text('ID: $uid • $department', style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 13)),
                     const SizedBox(height: 4),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
@@ -50,10 +109,10 @@ class NurseProfileTab extends StatelessWidget {
         const SizedBox(height: 24),
 
         // Info tiles
-        _infoTile(Icons.email_outlined, t('profile.email'), 'anita.rai@hospital.com'),
-        _infoTile(Icons.phone_outlined, t('profile.phone'), '+977-9801234567'),
-        _infoTile(Icons.access_time, t('profile.shift'), t('profile.morning_shift')),
-        _infoTile(Icons.local_hospital, t('profile.hospital'), 'Green Valley Hospital'),
+        _infoTile(Icons.email_outlined, t('profile.email'), email, primaryColor),
+        _infoTile(Icons.phone_outlined, t('profile.phone'), phone, primaryColor),
+        _infoTile(Icons.access_time, t('profile.shift'), t('profile.morning_shift'), primaryColor),
+        _infoTile(Icons.local_hospital, t('profile.hospital'), 'Green Valley Hospital', primaryColor),
 
         const SizedBox(height: 8),
 
@@ -64,13 +123,13 @@ class NurseProfileTab extends StatelessWidget {
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: Colors.indigo.shade50,
+              color: primaryColor.shade50,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.indigo.shade200),
+              border: Border.all(color: primaryColor.shade200),
             ),
             child: Row(
               children: [
-                const Icon(Icons.language, color: Colors.indigo, size: 22),
+                Icon(Icons.language, color: primaryColor, size: 22),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -84,7 +143,7 @@ class NurseProfileTab extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: Colors.indigo,
+                    color: primaryColor,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(t('lang.switch'), style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
@@ -109,6 +168,7 @@ class NurseProfileTab extends StatelessWidget {
             icon: const Icon(Icons.logout),
             label: Text(t('profile.sign_out')),
             onPressed: () {
+              AuthService.logout();
               Navigator.pushAndRemoveUntil(
                 context,
                 MaterialPageRoute(builder: (_) => const LandingScreen()),
@@ -121,7 +181,7 @@ class NurseProfileTab extends StatelessWidget {
     );
   }
 
-  Widget _infoTile(IconData icon, String label, String value) {
+  Widget _infoTile(IconData icon, String label, String value, MaterialColor primaryColor) {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(16),
@@ -132,7 +192,7 @@ class NurseProfileTab extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(icon, color: Colors.indigo, size: 22),
+          Icon(icon, color: primaryColor, size: 22),
           const SizedBox(width: 14),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,

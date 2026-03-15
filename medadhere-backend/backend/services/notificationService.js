@@ -11,9 +11,27 @@ const sendPushNotification = async ({ targetUserId, fcmToken, title, body, data 
       const message = {
         token: fcmToken,
         notification: { title, body },
-        data: { ...data, click_action: "FLUTTER_NOTIFICATION_CLICK" },
-        android: { priority: "high" },
-        apns: { payload: { aps: { sound: "default" } } },
+        data: { 
+          ...data, 
+          click_action: "FLUTTER_NOTIFICATION_CLICK" 
+        },
+        android: { 
+          priority: "high",
+          notification: {
+            channelId: "high_importance_channel",
+            priority: "high",
+            sound: "default"
+          }
+        },
+        apns: { 
+          payload: { 
+            aps: { 
+              sound: "default",
+              badge: 1,
+              contentAvailable: true
+            } 
+          } 
+        },
       };
       await messaging.send(message);
     }
@@ -125,7 +143,7 @@ const notifyEmergency = async ({ staffDoc, patientName, patientLocation, t }) =>
   await sendPushNotification({
     targetUserId: staffDoc.id,
     fcmToken: staffDoc.fcmToken || null,
-    title: "🚨 EMERGENCY ALERT",
+    title: "EMERGENCY ALERT",
     body: `${patientName} at ${patientLocation} needs immediate assistance!`,
     data: { 
       type: "EMERGENCY_SOS", 

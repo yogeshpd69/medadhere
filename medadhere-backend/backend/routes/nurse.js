@@ -23,6 +23,7 @@ router.post("/doses/log", ctrl.logDose);
 
 // ─── Notifications ────────────────────────────────────────────
 router.get("/notifications", ctrl.getNotifications);
+router.post("/chatbot", ctrl.chatWithBot);
 
 module.exports = router;
 

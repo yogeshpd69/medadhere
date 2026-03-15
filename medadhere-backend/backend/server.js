@@ -75,8 +75,8 @@ app.use((req, res) => {
 app.use(errorHandler);
 
 // ─── Start Server ─────────────────────────────────────────────
-app.listen(PORT, () => {
-  console.log(`\n MedAdhere API running on port ${PORT}`);
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`\nMedAdhere API running on port ${PORT}`);
   console.log(`Health check: http://localhost:${PORT}/health`);
   console.log(`Languages:    English (en) | Nepali (ne)\n`);
 

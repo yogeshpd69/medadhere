@@ -48,12 +48,14 @@
   },
   "notification": {
     "sent": "सूचना पठाइयो।",
-    "reminder": "औषधि सम्झनी: {{patientName}} लाई {{minutes}} मिनेटमा {{medicineName}} दिनुपर्छ।",
-    "overdue": "ढिलाइ अलर्ट: {{patientName}} को {{medicineName}} खुराक दर्ता भएको छैन।",
-    "new_assignment": "तपाईंलाई नयाँ बिरामी तोकिएको छ: {{patientName}}।",
-    "reassignment": "बिरामी {{patientName}} अर्को नर्सलाई पुनःतोकिएको छ।",
-    "nurse_change": "तपाईंको नर्स परिवर्तन गरिएको छ: {{nurseName}}।",
-    "dose_confirmed": "तपाईंको {{medicineName}} खुराक नर्सले दर्ता गर्नुभएको छ।"
+    "reminder": "{{medicineName}} को समय भयो ({{patientName}})",
+    "overdue": "छुट्यो: {{medicineName}} ({{patientName}})",
+    "new_assignment": "नयाँ बिरामी: {{patientName}}",
+    "reassignment": "बिरामी {{patientName}} पुनःतोकियो",
+    "nurse_change": "तपाईंको नर्स अब {{nurseName}} हुनुहुन्छ",
+    "dose_confirmed": "दर्ता गरियो: {{medicineName}}",
+    "limit_reached": "बिरामीको लागि पहिले नै २ नर्सहरू सक्रिय छन् (सीमा पुग्यो)",
+    "shift_conflict": "शिफ्ट '{{shift}}' पहिले नै ओगटिएको छ"
   },
   "chatbot": {
     "error": "स्वास्थ्य सहायक हाल उपलब्ध छैन। कृपया पछि पुनः प्रयास गर्नुहोस्।",

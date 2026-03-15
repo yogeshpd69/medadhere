@@ -101,14 +101,28 @@ const getPatientSchedule = asyncHandler(async (req, res) => {
     .get();
 
   let schedules = schedSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-
-  // Filter doses by date if provided
+  
+  // Filter doses by date if provided or default to a 7-day window
   if (date) {
     schedules = schedules.map((s) => ({
       ...s,
       doses: (s.doses || []).filter((dose) =>
         dose.scheduledAt && dose.scheduledAt.startsWith(date)
       ),
+    }));
+  } else {
+    // Default to Today +/- 3 days if no date requested to prevent bloat
+    const today = new Date();
+    const threeDaysAgo = new Date(today.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+    const threeDaysAhead = new Date(today.getTime() + 4 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+
+    schedules = schedules.map((s) => ({
+      ...s,
+      doses: (s.doses || []).filter((dose) => {
+        if (!dose.scheduledAt) return false;
+        const datePart = dose.scheduledAt.split('T')[0];
+        return datePart >= threeDaysAgo && datePart <= threeDaysAhead;
+      })
     }));
   }
 
@@ -308,6 +322,21 @@ const getNotifications = asyncHandler(async (req, res) => {
   res.json({ notifications });
 });
 
+const { askHealthChatbot } = require("../../services/chatbotService");
+
+// POST /nurse/chatbot  → Multi-turn clinical AI assistant
+const chatWithBot = asyncHandler(async (req, res) => {
+  const { message, conversationHistory } = req.body;
+  if (!message) return res.status(400).json({ message: "Message is required" });
+
+  try {
+    const { reply, updatedHistory } = await askHealthChatbot(message, conversationHistory || []);
+    res.json({ reply, updatedHistory });
+  } catch (err) {
+    res.status(500).json({ message: "Chatbot error" });
+  }
+});
+
 module.exports = {
   getProfile,
   updateProfile,
@@ -319,5 +348,6 @@ module.exports = {
   addClinicalNote,
   getClinicalNotes,
   getNotifications,
+  chatWithBot,
 };
 

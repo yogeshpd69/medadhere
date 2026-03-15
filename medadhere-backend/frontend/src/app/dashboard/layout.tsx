@@ -24,10 +24,10 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         try {
             if (userRole === "nurse") {
                 const res = await nurseApi.getProfile();
-                setUserName(res.nurse.fullName);
+                setUserName(res.nurse.fullName || "Nurse");
             } else if (userRole === "supervisor") {
                 const res = await supervisorApi.getProfile();
-                setUserName(res.supervisor.fullName);
+                setUserName(res.supervisor.fullName || res.supervisor.name || "Supervisor");
             }
         } catch (err) {
             console.error("Failed to fetch profile", err);
@@ -98,7 +98,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
                     </div>
                     <div className="flex items-center gap-4">
                         <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-teal-400 to-blue-500 text-white flex items-center justify-center font-bold text-sm shadow-sm ring-2 ring-background">
-                            {userName[0]}
+                            {userName ? userName[0] : "U"}
                         </div>
                         <span className="text-sm font-semibold">{userName}</span>
                     </div>

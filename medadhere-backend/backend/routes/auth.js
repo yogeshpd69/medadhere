@@ -93,7 +93,7 @@ router.post(
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, returnSecureToken: true }),
+        body: JSON.stringify({ email: id, password, returnSecureToken: true }),
       }
     );
 

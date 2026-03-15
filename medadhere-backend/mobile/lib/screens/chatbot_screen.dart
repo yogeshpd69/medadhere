@@ -1,8 +1,12 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import '../main.dart';
+import '../api_config.dart';
+import '../services/auth_service.dart';
 
 class ChatbotScreen extends StatefulWidget {
-  final String role;
+  final String role; // 'patient', 'nurse', or 'doctor'
   const ChatbotScreen({super.key, required this.role});
 
   @override
@@ -13,23 +17,28 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final List<_Msg> _messages = [];
+  List<dynamic> _conversationHistory = [];
   bool _isTyping = false;
 
-  bool get isNurse => widget.role == 'nurse';
-  Color get primaryColor => isNurse ? Colors.indigo : Colors.teal;
+  bool get isMedicalStaff => widget.role == 'nurse' || widget.role == 'doctor';
+  Color get primaryColor => widget.role == 'nurse' 
+      ? Colors.indigo 
+      : widget.role == 'doctor' 
+          ? Colors.deepOrange 
+          : Colors.teal;
 
   @override
   void initState() {
     super.initState();
     _messages.add(_Msg(
       false,
-      isNurse
-          ? 'Hello Nurse! I\'m your Clinical AI Assistant. I can help clarify clinical terms, explain lab results, or provide medication administration guidelines. How can I help?'
+      isMedicalStaff
+          ? 'Hello! I\'m your Clinical AI Assistant. I can help clarify clinical terms, explain lab results, or provide evidence-based guidelines. How can I assist you today?'
           : 'Hello! I\'m your MedAdhere Health Assistant. I can explain your medications, help interpret your lab reports, or answer general health questions. How can I help you today?',
     ));
   }
 
-  void _send() {
+  Future<void> _send() async {
     final text = _controller.text.trim();
     if (text.isEmpty) return;
 
@@ -40,19 +49,55 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     _controller.clear();
     _scrollToBottom();
 
-    Future.delayed(const Duration(milliseconds: 1200), () {
-      if (!mounted) return;
-      setState(() {
-        _isTyping = false;
-        _messages.add(_Msg(
-          false,
-          isNurse
-              ? 'Based on clinical guidelines, regarding "$text": This response will be powered by Claude AI through your backend API at /patient/chatbot. It will provide evidence-based clinical information.'
-              : 'Thank you for your question about "$text". In the live version, I will process this through Claude AI to provide accurate, easy-to-understand health information based on your medical records.',
-        ));
-      });
-      _scrollToBottom();
+    final token = await AuthService.getToken();
+    if (token == null) {
+      _addError("Authentication error. Please log in again.");
+      return;
+    }
+
+    try {
+      final response = await http.post(
+        Uri.parse('${ApiConfig.baseUrl}/${widget.role}/chatbot'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'message': text,
+          'conversationHistory': _conversationHistory,
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (mounted) {
+          setState(() {
+            _isTyping = false;
+            _messages.add(_Msg(false, data['reply'] ?? 'Empty response from AI.'));
+            if (data['updatedHistory'] != null) {
+              _conversationHistory = data['updatedHistory'];
+            }
+          });
+          _scrollToBottom();
+        }
+      } else if (response.statusCode == 503 || response.statusCode == 500) {
+        final data = jsonDecode(response.body);
+        _addError(data['message'] ?? "AI service is currently unavailable.");
+      } else {
+        _addError("Server error (${response.statusCode}): Failed to communicate with AI.");
+      }
+    } catch (e) {
+      _addError("Network error: Check your connection.");
+    }
+  }
+
+  void _addError(String msg) {
+    if (!mounted) return;
+    setState(() {
+      _isTyping = false;
+      _messages.add(_Msg(false, msg));
     });
+    _scrollToBottom();
   }
 
   void _scrollToBottom() {
@@ -70,28 +115,28 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   @override
   Widget build(BuildContext context) {
     final t = LocaleProvider.of(context).t;
+    final title = widget.role == 'patient' ? t('chatbot.patient_title') : t('chatbot.nurse_title');
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(isNurse ? t('chatbot.nurse_title') : t('chatbot.patient_title')),
+        title: Text(title),
         backgroundColor: primaryColor,
         foregroundColor: Colors.white,
       ),
       body: Column(
         children: [
-          // Disclaimer
-          if (!isNurse)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              color: Colors.amber.shade50,
-              child: Row(
-                children: [
-                  Icon(Icons.info_outline, color: Colors.amber.shade700, size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(t('chatbot.disclaimer'), style: TextStyle(fontSize: 12, color: Colors.amber.shade800))),
-                ],
-              ),
+          // Disclaimer for all users to remind them it's AI
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            color: Colors.amber.shade50,
+            child: Row(
+              children: [
+                Icon(Icons.info_outline, color: Colors.amber.shade700, size: 18),
+                const SizedBox(width: 8),
+                Expanded(child: Text(t('chatbot.disclaimer'), style: TextStyle(fontSize: 12, color: Colors.amber.shade800))),
+              ],
             ),
+          ),
 
           // Messages
           Expanded(
@@ -120,22 +165,59 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                 }
 
                 final msg = _messages[i];
+                final bool isAi = !msg.isUser;
                 return Align(
                   alignment: msg.isUser ? Alignment.centerRight : Alignment.centerLeft,
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    constraints: BoxConstraints(maxWidth: MediaQuery.of(ctx).size.width * 0.78),
-                    decoration: BoxDecoration(
-                      color: msg.isUser ? primaryColor : Colors.grey.shade100,
-                      borderRadius: BorderRadius.only(
-                        topLeft: const Radius.circular(16),
-                        topRight: const Radius.circular(16),
-                        bottomLeft: Radius.circular(msg.isUser ? 16 : 4),
-                        bottomRight: Radius.circular(msg.isUser ? 4 : 16),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      if (isAi) ...[
+                        CircleAvatar(
+                          radius: 14,
+                          backgroundColor: primaryColor.withOpacity(0.1),
+                          child: Icon(Icons.auto_awesome, size: 14, color: primaryColor),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Flexible(
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          decoration: BoxDecoration(
+                            gradient: msg.isUser ? LinearGradient(
+                              colors: [primaryColor, primaryColor.withOpacity(0.8)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ) : null,
+                            color: isAi ? Colors.white : null,
+                            borderRadius: BorderRadius.only(
+                              topLeft: const Radius.circular(20),
+                              topRight: const Radius.circular(20),
+                              bottomLeft: Radius.circular(msg.isUser ? 20 : 4),
+                              bottomRight: Radius.circular(msg.isUser ? 4 : 20),
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.03),
+                                blurRadius: 8,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                            border: isAi ? Border.all(color: Colors.grey.shade100) : null,
+                          ),
+                          child: Text(
+                            msg.text, 
+                            style: TextStyle(
+                              color: msg.isUser ? Colors.white : Colors.black87, 
+                              fontSize: 14, 
+                              height: 1.5,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                    child: Text(msg.text, style: TextStyle(color: msg.isUser ? Colors.white : Colors.black87, fontSize: 14, height: 1.4)),
+                      if (msg.isUser) const SizedBox(width: 8),
+                    ],
                   ),
                 );
               },
@@ -155,7 +237,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                   child: TextField(
                     controller: _controller,
                     decoration: InputDecoration(
-                      hintText: isNurse ? t('chatbot.nurse_hint') : t('chatbot.patient_hint'),
+                      hintText: isMedicalStaff ? t('chatbot.nurse_hint') : t('chatbot.patient_hint'),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
                       filled: true,
                       fillColor: Colors.grey.shade100,

@@ -40,7 +40,8 @@ const checkUpcomingDoses = async () => {
 
         // Send reminder when within the reminder window (with 1-min tolerance)
         if (diffMinutes > 0 && diffMinutes <= REMINDER_MINUTES && !dose.reminderSent) {
-          // Fetch assigned nurse for this shift
+          if (!dose.shift) continue; // Safety check
+
           const assignSnap = await db
             .collection(COLLECTIONS.ASSIGNMENTS)
             .where("patientId", "==", sched.patientId)
@@ -126,6 +127,8 @@ const checkOverdueDoses = async () => {
             alertedAt: now.toISOString(),
             resolved: false,
           });
+
+          if (!dose.shift) continue; // Safety check
 
           // Notify the assigned nurse
           const assignSnap = await db

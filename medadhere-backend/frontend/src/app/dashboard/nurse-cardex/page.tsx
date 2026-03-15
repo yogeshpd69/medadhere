@@ -129,42 +129,73 @@ export default function NurseCardex() {
                             <div className="flex flex-col gap-4">
                                 <h3 className="font-semibold text-lg">Today's Medication Schedule</h3>
                                 <div className="grid gap-4">
-                                    {schedule.map(s => (
-                                        <div key={s.id} className="border rounded-xl bg-card overflow-hidden shadow-sm">
-                                            <div className="bg-slate-50 px-4 py-2 border-b flex justify-between items-center">
-                                                <span className="text-xs font-bold text-slate-500 uppercase">Schedule for {s.diagnosis}</span>
-                                            </div>
-                                            <div className="divide-y">
-                                                {s.doses.map((dose: any) => (
-                                                    <div key={dose.doseId} className="p-4 flex flex-col md:flex-row justify-between items-center gap-4">
-                                                        <div className="flex gap-4 items-center flex-1">
-                                                            <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold ${dose.status === 'taken' ? 'bg-teal-500 text-white' : 'bg-slate-100 text-slate-400'}`}>
-                                                                {dose.status === 'taken' ? '✓' : '!'}
+                                    {schedule.map(s => {
+                                        // Group doses by medicine name for the "One medicine per day" view
+                                        const groupedDoses = (s.doses || []).reduce((acc: any, dose: any) => {
+                                            const key = `${dose.medicineName}-${dose.instructions}`;
+                                            if (!acc[key]) {
+                                                acc[key] = {
+                                                    medicineName: dose.medicineName,
+                                                    dosage: dose.dosage,
+                                                    instructions: dose.instructions,
+                                                    route: dose.route,
+                                                    allDoses: []
+                                                };
+                                            }
+                                            acc[key].allDoses.push(dose);
+                                            return acc;
+                                        }, {});
+
+                                        return (
+                                            <div key={s.id} className="border rounded-xl bg-card overflow-hidden shadow-sm">
+                                                <div className="bg-slate-50 px-4 py-2 border-b flex justify-between items-center">
+                                                    <span className="text-xs font-bold text-slate-500 uppercase">Schedule for {s.diagnosis}</span>
+                                                </div>
+                                                <div className="divide-y">
+                                                    {Object.values(groupedDoses).map((group: any) => {
+                                                        const takenCount = group.allDoses.filter((d: any) => d.status === 'taken').length;
+                                                        const totalCount = group.allDoses.length;
+                                                        
+                                                        return (
+                                                            <div key={group.medicineName} className="p-4 flex flex-col gap-4">
+                                                                <div className="flex justify-between items-center">
+                                                                    <div className="flex gap-4 items-center">
+                                                                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold ${takenCount === totalCount ? 'bg-teal-500 text-white' : 'bg-primary/10 text-primary border border-primary/20'}`}>
+                                                                            {takenCount}/{totalCount}
+                                                                        </div>
+                                                                        <div>
+                                                                            <p className="font-bold text-lg">{group.medicineName} - {group.dosage}</p>
+                                                                            <p className="text-xs text-muted-foreground">{group.route} • {group.instructions} • {totalCount} times today</p>
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                                
+                                                                <div className="flex flex-wrap gap-2 ml-14">
+                                                                    {group.allDoses.map((dose: any) => (
+                                                                        <div key={dose.doseId} className="flex items-center gap-2">
+                                                                            {dose.status === 'pending' ? (
+                                                                                <button 
+                                                                                    onClick={() => openLogModal(dose, s.id)}
+                                                                                    className="px-3 py-1.5 border-2 border-primary/20 hover:border-primary text-primary text-[10px] font-bold rounded-lg transition-all"
+                                                                                >
+                                                                                    {new Date(dose.scheduledAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                                                                </button>
+                                                                            ) : (
+                                                                                <div className="px-3 py-1.5 bg-teal-50 text-teal-600 text-[10px] font-bold rounded-lg border border-teal-100 flex items-center gap-1.5">
+                                                                                    <span>✓</span>
+                                                                                    <span>{new Date(dose.loggedAt || dose.scheduledAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                                                                </div>
+                                                                            )}
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
                                                             </div>
-                                                            <div>
-                                                                <p className="font-bold">{dose.medicineName} - {dose.dosage}</p>
-                                                                <p className="text-xs text-muted-foreground">{dose.route} • {dose.instructions} • Scheduled at {new Date(dose.scheduledAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
-                                                            </div>
-                                                        </div>
-                                                        <div className="flex items-center gap-3">
-                                                            {dose.status === 'pending' ? (
-                                                                <button 
-                                                                    onClick={() => openLogModal(dose, s.id)}
-                                                                    className="px-4 py-2 bg-primary text-white text-xs font-bold rounded-lg hover:opacity-90 transition-all shadow-md shadow-primary/20"
-                                                                >
-                                                                    Log Administration
-                                                                </button>
-                                                            ) : (
-                                                                <span className="text-xs font-bold text-teal-600 px-3 py-1 bg-teal-50 rounded-full border border-teal-100 uppercase">
-                                                                    {dose.status} at {new Date(dose.loggedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                    </div>
-                                                ))}
+                                                        );
+                                                    })}
+                                                </div>
                                             </div>
-                                        </div>
-                                    ))}
+                                        );
+                                    })}
                                     {schedule.length === 0 && <p className="text-center py-12 text-muted-foreground border-2 border-dashed rounded-xl ">No medication scheduled for today.</p>}
                                 </div>
                             </div>
