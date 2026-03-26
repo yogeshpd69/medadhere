@@ -12,7 +12,10 @@ router.post("/schedules", doctorController.createCardex);
 router.get("/schedules/:patientId", doctorController.getPatientCardex);
 router.get("/profile", doctorController.getProfile);
 router.get("/notifications", doctorController.getNotifications);
+router.patch("/notifications/read", doctorController.markNotificationsRead);
+router.delete("/schedules/:scheduleId/doses/:doseId", doctorController.deleteMedication);
 router.post("/chatbot", doctorController.chatWithBot);
 router.get("/chatbot/history", doctorController.getChatbotHistory);
+router.get("/chatbot/conversations", doctorController.getChatbotConversations);
 
 module.exports = router;

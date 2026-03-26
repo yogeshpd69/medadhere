@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import '../../main.dart';
+import '../../locale/app_locale.dart';
 import '../../api_config.dart';
 import '../../services/auth_service.dart';
+import '../../services/cache_service.dart';
 import '../shared/patient_cardex_screen.dart';
 
 class PatientsTab extends StatefulWidget {
@@ -30,8 +31,28 @@ class _PatientsTabState extends State<PatientsTab> {
     final token = await AuthService.getToken();
     if (token == null) return;
 
+    final role = await AuthService.getRole();
+    final cacheKey = 'patients_$role';
+
+    // 1. Try to load from cache first
+    final cachedData = await CacheService.get(cacheKey);
+    if (cachedData != null && mounted) {
+      final List<Map<String, dynamic>> cachedPatients = [];
+      for (final p in (cachedData['patients'] ?? [])) {
+        cachedPatients.add({
+          'name': p['fullName'] ?? 'Unknown',
+          'id': p['patientId'] ?? p['id'] ?? '',
+          'uid': p['id'] ?? '',
+          'location': p['location'] ?? p['ward'] ?? 'Ward —',
+          'status': (p['diagnosedDiseases'] != null && (p['diagnosedDiseases'] as List).isNotEmpty) ? 'Has Diagnosis' : 'Stable',
+          'bloodGroup': p['bloodGroup'] ?? '',
+          'gender': p['gender'] ?? '',
+        });
+      }
+      setState(() { _patients = cachedPatients; _loading = false; });
+    }
+
     try {
-      final role = await AuthService.getRole();
       final endpoint = role == 'doctor' ? '/doctor/patients' : '/nurse/patients';
       final response = await http.get(
         Uri.parse('${ApiConfig.baseUrl}$endpoint'),
@@ -39,6 +60,10 @@ class _PatientsTabState extends State<PatientsTab> {
       );
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
+        
+        // Update cache
+        await CacheService.cache(cacheKey, data, ttl: const Duration(minutes: 10));
+
         final List<Map<String, dynamic>> patients = [];
         for (final p in (data['patients'] ?? [])) {
           patients.add({

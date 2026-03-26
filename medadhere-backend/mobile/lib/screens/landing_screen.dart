@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../main.dart';
+import '../locale/app_locale.dart';
 import 'login_screen.dart';
 
 class LandingScreen extends StatefulWidget {
@@ -19,8 +19,8 @@ class _LandingScreenState extends State<LandingScreen> with TickerProviderStateM
   @override
   void initState() {
     super.initState();
-    _fadeController = AnimationController(vsync: this, duration: const Duration(milliseconds: 800));
-    _slideController = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+    _fadeController = AnimationController(vsync: this, duration: const Duration(milliseconds: 400));
+    _slideController = AnimationController(vsync: this, duration: const Duration(milliseconds: 500));
 
     _fadeAnim = CurvedAnimation(parent: _fadeController, curve: Curves.easeIn);
     _slideNurse = Tween<Offset>(begin: const Offset(-1, 0), end: Offset.zero)
@@ -46,7 +46,7 @@ class _LandingScreenState extends State<LandingScreen> with TickerProviderStateM
         pageBuilder: (_, __, ___) => LoginScreen(role: role),
         transitionsBuilder: (_, anim, __, child) =>
             FadeTransition(opacity: anim, child: child),
-        transitionDuration: const Duration(milliseconds: 400),
+        transitionDuration: const Duration(milliseconds: 200),
       ),
     );
   }
@@ -76,6 +76,79 @@ class _LandingScreenState extends State<LandingScreen> with TickerProviderStateM
         child: SafeArea(
           child: Stack(
             children: [
+              Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      FadeTransition(
+                        opacity: _fadeAnim,
+                        child: Column(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(20),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(0.2),
+                                    blurRadius: 20,
+                                    offset: const Offset(0, 10),
+                                  ),
+                                ],
+                              ),
+                              child: Icon(Icons.favorite_rounded, size: 60, color: Colors.teal.shade500),
+                            ),
+                            const SizedBox(height: 24),
+                            const Text(
+                              'MedAdhere',
+                              style: TextStyle(
+                                fontSize: 40,
+                                fontWeight: FontWeight.w900,
+                                color: Colors.white,
+                                letterSpacing: 1.5,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              t('landing.subtitle'),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 16,
+                                color: Colors.white.withOpacity(0.9),
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 60),
+                      if (isWide)
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            SlideTransition(position: _slideNurse, child: _buildRoleCard('nurse', t)),
+                            const SizedBox(width: 24),
+                            SlideTransition(position: _slidePatient, child: _buildRoleCard('patient', t)),
+                          ],
+                        )
+                      else
+                        Column(
+                          children: [
+                            SlideTransition(position: _slideNurse, child: _buildRoleCard('nurse', t)),
+                            const SizedBox(height: 20),
+                            SlideTransition(position: _slidePatient, child: _buildRoleCard('patient', t)),
+                          ],
+                        ),
+                      const SizedBox(height: 20),
+                      FadeTransition(opacity: _fadeAnim, child: _buildRoleCard('doctor', t)),
+                    ],
+                  ),
+                ),
+              ),
+
               // Language toggle at top-right
               Positioned(
                 top: 12,
@@ -116,73 +189,6 @@ class _LandingScreenState extends State<LandingScreen> with TickerProviderStateM
                   ),
                 ),
               ),
-
-              // Main content
-              Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      // Logo & Title
-                      FadeTransition(
-                        opacity: _fadeAnim,
-                        child: Column(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(20),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.15),
-                                borderRadius: BorderRadius.circular(24),
-                              ),
-                              child: const Icon(Icons.medical_services_rounded, size: 56, color: Colors.white),
-                            ),
-                            const SizedBox(height: 24),
-                            Text(
-                              t('app.name'),
-                              style: const TextStyle(fontSize: 36, fontWeight: FontWeight.bold, color: Colors.white, letterSpacing: 1.5),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              t('app.tagline'),
-                              textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: 14, color: Colors.white.withOpacity(0.8)),
-                            ),
-                            const SizedBox(height: 48),
-                            Text(
-                              t('landing.select_role'),
-                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white.withOpacity(0.6), letterSpacing: 3),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 32),
-
-                      // Role Cards
-                      isWide
-                          ? Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Flexible(child: SlideTransition(position: _slideNurse, child: _buildRoleCard('nurse', t))),
-                                const SizedBox(width: 16),
-                                Flexible(child: SlideTransition(position: _slideNurse, child: _buildRoleCard('doctor', t))),
-                                const SizedBox(width: 16),
-                                Flexible(child: SlideTransition(position: _slidePatient, child: _buildRoleCard('patient', t))),
-                              ],
-                            )
-                          : Column(
-                              children: [
-                                SlideTransition(position: _slideNurse, child: _buildRoleCard('nurse', t)),
-                                const SizedBox(height: 16),
-                                SlideTransition(position: _slideNurse, child: _buildRoleCard('doctor', t)),
-                                const SizedBox(height: 16),
-                                SlideTransition(position: _slidePatient, child: _buildRoleCard('patient', t)),
-                              ],
-                            ),
-                    ],
-                  ),
-                ),
-              ),
             ],
           ),
         ),
@@ -206,7 +212,7 @@ class _LandingScreenState extends State<LandingScreen> with TickerProviderStateM
       child: GestureDetector(
         onTap: () => _navigateToLogin(role),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
+          duration: const Duration(milliseconds: 100),
           constraints: const BoxConstraints(maxWidth: 320),
           padding: const EdgeInsets.all(32),
           decoration: BoxDecoration(

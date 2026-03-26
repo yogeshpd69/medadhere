@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import '../../main.dart';
+import '../../locale/app_locale.dart';
 import '../../api_config.dart';
 import '../../services/auth_service.dart';
+import '../../services/patient_service.dart';
 
 class PatientNotificationsTab extends StatefulWidget {
   const PatientNotificationsTab({super.key});
@@ -99,8 +100,12 @@ class _PatientNotificationsTabState extends State<PatientNotificationsTab> {
           children: [
             Text('$unreadCount ${t('notif.unread')}', style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
             TextButton(
-              onPressed: () {
-                // Future enhancement: Mark all as read API call
+              onPressed: () async {
+                for (var n in _notifications) { 
+                  if (n['read'] == false) {
+                     await PatientService.markNotificationRead(n['id']);
+                  }
+                }
                 setState(() {
                   for (var n in _notifications) { n['read'] = true; }
                 });
@@ -130,41 +135,56 @@ class _PatientNotificationsTabState extends State<PatientNotificationsTab> {
     final IconData icon = _getIconForType(n['type']);
     final Color color = _getColorForType(n['type']);
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: read ? Colors.white : Colors.teal.shade50,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: read ? Colors.grey.shade200 : Colors.teal.shade200),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
-            child: Icon(icon, color: color, size: 22),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(child: Text(title, style: TextStyle(fontWeight: read ? FontWeight.w500 : FontWeight.bold, fontSize: 14))),
-                    if (!read) Container(width: 8, height: 8, decoration: const BoxDecoration(color: Colors.teal, shape: BoxShape.circle)),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(body, style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
-                const SizedBox(height: 6),
-                Text(time, style: TextStyle(fontSize: 11, color: Colors.grey.shade400)),
-              ],
+    return GestureDetector(
+      onTap: () async {
+        if (!read && n['id'] != null) {
+          final success = await PatientService.markNotificationRead(n['id']);
+          if (success && mounted) {
+            setState(() { n['read'] = true; });
+          }
+        }
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: read ? Colors.white : Colors.teal.shade50,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: read ? Colors.grey.shade200 : Colors.teal.shade200),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
+              child: Icon(icon, color: color, size: 22),
             ),
-          ),
-        ],
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title, 
+                          style: TextStyle(fontWeight: read ? FontWeight.w500 : FontWeight.bold, fontSize: 14)
+                        ),
+                      ),
+                      if (!read) Container(width: 8, height: 8, decoration: const BoxDecoration(color: Colors.teal, shape: BoxShape.circle)),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(body, style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
+                  const SizedBox(height: 6),
+                  Text(time, style: TextStyle(fontSize: 11, color: Colors.grey.shade400)),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

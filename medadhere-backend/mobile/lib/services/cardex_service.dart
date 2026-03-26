@@ -70,6 +70,26 @@ class CardexService {
     }
   }
 
+  /// Doctor: Delete a specific medication dose from a schedule
+  static Future<Map<String, dynamic>> deleteMedicationDose(String scheduleId, String doseId) async {
+    final token = await AuthService.getToken();
+    if (token == null) return {"success": false, "message": "Unauthorized"};
+
+    try {
+      final response = await http.delete(
+        Uri.parse("${ApiConfig.baseUrl}/doctor/schedules/$scheduleId/doses/$doseId"),
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer $token",
+        },
+      );
+      final data = jsonDecode(response.body);
+      return {"success": response.statusCode == 200, "message": data['message'] ?? "Error"};
+    } catch (e) {
+      return {"success": false, "message": "Connection error"};
+    }
+  }
+
   /// Doctor: Add a new medication order (creates a schedule)
   static Future<Map<String, dynamic>> addMedicationOrder({
     required String patientId,

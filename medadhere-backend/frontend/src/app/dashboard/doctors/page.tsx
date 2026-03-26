@@ -9,6 +9,7 @@ export default function DoctorsPage() {
     const [showModal, setShowModal] = useState(false);
     const [showEditModal, setShowEditModal] = useState(false);
     const [selectedDoctor, setSelectedDoctor] = useState<any>(null);
+    const [searchQuery, setSearchQuery] = useState("");
 
     const fetchDoctors = async () => {
         try {
@@ -35,6 +36,12 @@ export default function DoctorsPage() {
         }
     };
 
+    const filteredDoctors = doctors.filter(d => 
+        (d.fullName || "").toLowerCase().includes(searchQuery.toLowerCase()) || 
+        (d.doctorId || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (d.specialty || "").toLowerCase().includes(searchQuery.toLowerCase())
+    );
+
     return (
         <div className="flex flex-col gap-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -50,7 +57,21 @@ export default function DoctorsPage() {
                 </button>
             </div>
 
-            <div className="glass-card overflow-hidden">
+            <div className="glass-card overflow-hidden flex flex-col w-full">
+                {/* Search Bar */}
+                <div className="p-4 border-b border-border bg-slate-50/50">
+                    <div className="relative w-full sm:max-w-xs">
+                        <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                        <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="Search doctors by name, ID, or specialty..."
+                            className="flex h-9 w-full rounded-md border border-input bg-background/50 pl-9 pr-3 py-1 text-sm shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                        />
+                    </div>
+                </div>
+
                 <div className="relative overflow-x-auto">
                     <table className="w-full text-sm text-left">
                         <thead className="text-xs text-muted-foreground uppercase bg-slate-50 border-b border-border">
@@ -65,10 +86,10 @@ export default function DoctorsPage() {
                         <tbody className="divide-y divide-border/50">
                             {loading ? (
                                 <tr><td colSpan={5} className="px-6 py-8 text-center italic text-muted-foreground">Loading doctors...</td></tr>
-                            ) : doctors.length === 0 ? (
-                                <tr><td colSpan={5} className="px-6 py-8 text-center italic text-muted-foreground">No doctors registered.</td></tr>
+                            ) : filteredDoctors.length === 0 ? (
+                                <tr><td colSpan={5} className="px-6 py-8 text-center italic text-muted-foreground">No doctors found.</td></tr>
                             ) : (
-                                doctors.map((doc) => (
+                                filteredDoctors.map((doc) => (
                                     <tr key={doc.uid} className="hover:bg-muted/30 transition-colors">
                                         <td className="px-6 py-4">
                                             <div className="flex items-center gap-3">
@@ -124,6 +145,7 @@ export default function DoctorsPage() {
 function EditDoctorModal({ doctor, onClose, onRefresh }: { doctor: any, onClose: () => void, onRefresh: () => void }) {
     const [form, setForm] = useState({
         fullName: doctor.fullName || "",
+        doctorId: doctor.doctorId || "",
         specialty: doctor.specialty || "",
         email: doctor.email || "",
         phone: doctor.phone || "",
@@ -155,7 +177,11 @@ function EditDoctorModal({ doctor, onClose, onRefresh }: { doctor: any, onClose:
                 <h3 className="text-xl font-bold mb-6">Edit Doctor</h3>
                 <form onSubmit={handleSubmit} className="flex flex-col gap-4">
                     <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-2 col-span-2">
+                        <div className="space-y-2 col-span-2 sm:col-span-1">
+                            <label className="text-sm font-medium">Doctor ID</label>
+                            <input required value={form.doctorId} onChange={e => setForm({...form, doctorId: e.target.value})} className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm" />
+                        </div>
+                        <div className="space-y-2 col-span-2 sm:col-span-1">
                             <label className="text-sm font-medium">Full Name</label>
                             <input required value={form.fullName} onChange={e => setForm({...form, fullName: e.target.value})} className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm" />
                         </div>

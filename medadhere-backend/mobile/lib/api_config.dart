@@ -4,7 +4,7 @@ class ApiConfig {
   // Use 192.168.10.104 for mobile; localhost for web
   static const String baseUrl = kIsWeb 
     ? "http://127.0.0.1:5000" 
-    : "http://192.168.10.104:5000"; // Updated to current local IP
+    : "http://192.168.1.109:5000"; // Updated to current local IP
   
   // Endpoints
   static const String login = "$baseUrl/auth/login";

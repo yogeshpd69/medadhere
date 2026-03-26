@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import '../../main.dart';
+import '../../locale/app_locale.dart';
 import '../nurse/patients_tab.dart'; // Reuse patients tab for now as requested
 import '../nurse/notifications_tab.dart';
 import './doctor_profile_tab.dart';
-import '../chatbot_screen.dart';
+import '../chat_history_screen.dart';
 
 class DoctorDashboard extends StatefulWidget {
   const DoctorDashboard({super.key});
@@ -41,7 +41,7 @@ class _DoctorDashboardState extends State<DoctorDashboard> {
         heroTag: 'doctor_chatbot',
         backgroundColor: Colors.deepOrange,
         onPressed: () {
-          Navigator.push(context, MaterialPageRoute(builder: (_) => const ChatbotScreen(role: 'doctor')));
+          Navigator.push(context, MaterialPageRoute(builder: (_) => const ChatHistoryScreen(role: 'doctor')));
         },
         child: const Icon(Icons.psychology_rounded, color: Colors.white),
       ),

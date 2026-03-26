@@ -10,6 +10,7 @@ export default function PatientsPage() {
     const [showModal, setShowModal] = useState(false);
     const [showEditModal, setShowEditModal] = useState(false);
     const [selectedPatient, setSelectedPatient] = useState<any>(null);
+    const [searchQuery, setSearchQuery] = useState("");
     const [adherenceMap, setAdherenceMap] = useState<Record<string, number>>({});
     const router = useRouter();
     const [formData, setFormData] = useState({
@@ -80,7 +81,13 @@ export default function PatientsPage() {
     };
 
     // Filtered patients for display
-    const activePatients = patients.filter(p => p.active);
+    const activePatients = patients.filter(p => {
+        if (!p.active) return false;
+        if (!searchQuery) return true;
+        const q = searchQuery.toLowerCase();
+        return (p.fullName || "").toLowerCase().includes(q) ||
+               (p.patientId || "").toLowerCase().includes(q);
+    });
 
     return (
         <div className="flex flex-col gap-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
@@ -95,6 +102,19 @@ export default function PatientsPage() {
                     <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" /></svg>
                     Admit Patient
                 </button>
+            </div>
+
+            <div className="bg-slate-50/50 p-4 border border-border rounded-xl">
+                <div className="relative w-full sm:max-w-md">
+                    <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                    <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search patients by name or ID..."
+                        className="flex h-10 w-full rounded-md border border-input bg-background/50 pl-10 pr-3 py-2 text-sm shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                    />
+                </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
@@ -159,6 +179,7 @@ export default function PatientsPage() {
 function EditPatientForm({ patient, onClose, onRefresh }: any) {
     const [formData, setFormData] = useState({
         fullName: patient.fullName || "",
+        patientId: patient.patientId || "",
         dob: patient.dob || "",
         gender: patient.gender || "Male",
         phone: patient.phone || "",
@@ -194,8 +215,18 @@ function EditPatientForm({ patient, onClose, onRefresh }: any) {
                     <input value={formData.fullName} onChange={e => setFormData({...formData, fullName: e.target.value})} required className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm" />
                 </div>
                 <div className="grid gap-2">
+                    <label className="text-sm font-medium">Patient ID</label>
+                    <input value={formData.patientId} onChange={e => setFormData({...formData, patientId: e.target.value})} required className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm" />
+                </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-2">
                     <label className="text-sm font-medium">Phone</label>
                     <input value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} required className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm" />
+                </div>
+                <div className="grid gap-2">
+                    <label className="text-sm font-medium">DOB</label>
+                    <input type="date" value={formData.dob} onChange={e => setFormData({...formData, dob: e.target.value})} required className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm" />
                 </div>
             </div>
             <div className="grid grid-cols-2 gap-4">

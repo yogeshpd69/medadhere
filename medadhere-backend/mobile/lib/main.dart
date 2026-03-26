@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'firebase_options.dart';
 import 'locale/app_locale.dart';
 import 'screens/landing_screen.dart';
+import 'screens/nurse/nurse_dashboard.dart';
+import 'screens/doctor/doctor_dashboard.dart';
+import 'screens/patient/patient_dashboard.dart';
 
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -160,18 +164,69 @@ class _MedAdhereAppState extends State<MedAdhereApp> {
             ),
           ),
         ),
-        home: const LandingScreen(),
+        home: const _SessionGate(),
       ),
     );
   }
 }
 
-/// InheritedWidget to provide AppLocale to the entire widget tree.
-class LocaleProvider extends InheritedNotifier<AppLocale> {
-  const LocaleProvider({super.key, required AppLocale locale, required super.child})
-      : super(notifier: locale);
+/// Checks SharedPreferences for an existing session and routes accordingly.
+class _SessionGate extends StatefulWidget {
+  const _SessionGate();
 
-  static AppLocale of(BuildContext context) {
-    return context.dependOnInheritedWidgetOfExactType<LocaleProvider>()!.notifier!;
+  @override
+  State<_SessionGate> createState() => _SessionGateState();
+}
+
+class _SessionGateState extends State<_SessionGate> {
+  bool _checking = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkSession();
+  }
+
+  Future<void> _checkSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('auth_token');
+    final role = prefs.getString('user_role');
+
+    if (!mounted) return;
+
+    if (token != null && token.isNotEmpty && role != null) {
+      Widget dashboard;
+      switch (role) {
+        case 'nurse':
+          dashboard = const NurseDashboard();
+          break;
+        case 'doctor':
+          dashboard = const DoctorDashboard();
+          break;
+        case 'patient':
+          dashboard = const PatientDashboard();
+          break;
+        default:
+          setState(() => _checking = false);
+          return;
+      }
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => dashboard),
+      );
+    } else {
+      setState(() => _checking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_checking) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    return const LandingScreen();
   }
 }
+

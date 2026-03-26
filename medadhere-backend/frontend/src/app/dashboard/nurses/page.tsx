@@ -9,12 +9,15 @@ export default function NursesPage() {
     const [showModal, setShowModal] = useState(false);
     const [showEditModal, setShowEditModal] = useState(false);
     const [editNurse, setEditNurse] = useState<any>(null);
+    const [searchQuery, setSearchQuery] = useState("");
+    const [departmentFilter, setDepartmentFilter] = useState("All Wards");
     const [formData, setFormData] = useState({
         fullName: "",
         nurseId: "",
         email: "",
         phone: "",
         department: "Ward 1",
+        shift: "morning",
         password: "", 
     });
 
@@ -39,11 +42,18 @@ export default function NursesPage() {
             await supervisorApi.addNurse(formData);
             setShowModal(false);
             fetchNurses();
-            setFormData({ fullName: "", nurseId: "", email: "", phone: "", department: "Ward 1", password: "" });
+            setFormData({ fullName: "", nurseId: "", email: "", phone: "", department: "Ward 1", shift: "morning", password: "" });
         } catch (err) {
             alert("Failed to add nurse");
         }
     };
+
+    const filteredNurses = nurses.filter((n: any) => {
+        const matchesSearch = (n.fullName || "").toLowerCase().includes(searchQuery.toLowerCase()) || 
+                              (n.nurseId || "").toLowerCase().includes(searchQuery.toLowerCase());
+        const matchesDept = departmentFilter === "All Wards" || n.department === departmentFilter;
+        return matchesSearch && matchesDept;
+    });
 
     return (
         <div className="flex flex-col gap-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
@@ -67,13 +77,19 @@ export default function NursesPage() {
                         <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
                         <input
                             type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
                             placeholder="Search nurses by name or ID..."
                             className="flex h-9 w-full rounded-md border border-input bg-background/50 pl-9 pr-3 py-1 text-sm shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                         />
                     </div>
                     <div className="flex items-center gap-2">
                         <span className="text-sm text-muted-foreground font-medium">Department:</span>
-                        <select className="flex h-9 w-full items-center justify-between rounded-md border border-input bg-background/50 px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50">
+                        <select 
+                            value={departmentFilter}
+                            onChange={(e) => setDepartmentFilter(e.target.value)}
+                            className="flex h-9 w-full items-center justify-between rounded-md border border-input bg-background/50 px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                        >
                             <option>All Wards</option>
                             <option>Ward 1</option>
                             <option>Ward 2</option>
@@ -97,10 +113,10 @@ export default function NursesPage() {
                         <tbody className="divide-y divide-border/50">
                             {loading ? (
                                 <tr><td colSpan={5} className="px-6 py-8 text-center text-muted-foreground italic">Loading nurses...</td></tr>
-                            ) : nurses.length === 0 ? (
-                                <tr><td colSpan={5} className="px-6 py-8 text-center text-muted-foreground italic">No nurses found yet.</td></tr>
+                            ) : filteredNurses.length === 0 ? (
+                                <tr><td colSpan={5} className="px-6 py-8 text-center text-muted-foreground italic">No nurses found.</td></tr>
                             ) : (
-                                nurses.map((n) => (
+                                filteredNurses.map((n) => (
                                     <NurseRow 
                                         key={n.uid} 
                                         uid={n.uid} 
@@ -249,6 +265,14 @@ function AddNurseForm({ formData, setFormData, onSubmit, onCancel }: any) {
                     <option>Emergency</option>
                 </select>
             </div>
+            <div className="grid gap-2">
+                <label className="text-sm font-medium">Shift</label>
+                <select name="shift" value={formData.shift} onChange={handleChange} className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm">
+                    <option value="morning">Morning</option>
+                    <option value="evening">Evening</option>
+                    <option value="night">Night</option>
+                </select>
+            </div>
             <div className="flex gap-3 mt-4">
                 <button type="button" onClick={onCancel} className="flex-1 h-10 px-4 py-2 text-sm font-medium rounded-md border border-input hover:bg-muted transition-colors">Cancel</button>
                 <button type="submit" className="flex-1 h-10 px-4 py-2 text-sm font-medium rounded-md gradient-primary text-white shadow-lg shadow-teal-500/20">Add Nurse</button>
@@ -259,27 +283,57 @@ function AddNurseForm({ formData, setFormData, onSubmit, onCancel }: any) {
 
 function EditNurseForm({ nurse, onSave, onCancel }: { nurse: any, onSave: (uid: string, data: any) => void, onCancel: () => void }) {
     const [data, setData] = useState({
+        nurseId: nurse.nurseId || "",
         fullName: nurse.fullName || "",
+        email: nurse.email || "",
         phone: nurse.phone || "",
         department: nurse.department || "Ward 1",
+        shift: nurse.shift || "morning",
+        active: nurse.active ?? true,
     });
     const handleChange = (e: any) => setData({ ...data, [e.target.name]: e.target.value });
 
     return (
         <form onSubmit={(e) => { e.preventDefault(); onSave(nurse.uid, data); }} className="flex flex-col gap-4">
-            <div className="grid gap-2">
-                <label className="text-sm font-medium">Full Name</label>
-                <input name="fullName" value={data.fullName} onChange={handleChange} required className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm" />
+            <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-2">
+                    <label className="text-sm font-medium">Nurse ID</label>
+                    <input name="nurseId" value={data.nurseId} onChange={handleChange} required className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm" />
+                </div>
+                <div className="grid gap-2">
+                    <label className="text-sm font-medium">Full Name</label>
+                    <input name="fullName" value={data.fullName} onChange={handleChange} required className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm" />
+                </div>
             </div>
-            <div className="grid gap-2">
-                <label className="text-sm font-medium">Phone</label>
-                <input name="phone" value={data.phone} onChange={handleChange} required className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm" />
+            <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-2">
+                    <label className="text-sm font-medium">Email Address</label>
+                    <input name="email" type="email" value={data.email} onChange={handleChange} className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm" />
+                </div>
+                <div className="grid gap-2">
+                    <label className="text-sm font-medium">Phone</label>
+                    <input name="phone" value={data.phone} onChange={handleChange} required className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm" />
+                </div>
             </div>
-            <div className="grid gap-2">
-                <label className="text-sm font-medium">Department</label>
-                <select name="department" value={data.department} onChange={handleChange} className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm">
-                    <option>Ward 1</option><option>Ward 2</option><option>ICU</option><option>Emergency</option>
-                </select>
+            <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-2">
+                    <label className="text-sm font-medium">Department</label>
+                    <select name="department" value={data.department} onChange={handleChange} className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm">
+                        <option>Ward 1</option><option>Ward 2</option><option>ICU</option><option>Emergency</option>
+                    </select>
+                </div>
+                <div className="grid gap-2">
+                    <label className="text-sm font-medium">Shift</label>
+                    <select name="shift" value={data.shift} onChange={handleChange} className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm">
+                        <option value="morning">Morning</option><option value="evening">Evening</option><option value="night">Night</option>
+                    </select>
+                </div>
+                <div className="grid gap-2">
+                    <label className="text-sm font-medium">Status</label>
+                    <select name="active" value={data.active ? "active" : "inactive"} onChange={(e) => setData({ ...data, active: e.target.value === "active" })} className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm">
+                        <option value="active">Active</option><option value="inactive">Inactive</option>
+                    </select>
+                </div>
             </div>
             <div className="flex gap-3 mt-4">
                 <button type="button" onClick={onCancel} className="flex-1 h-10 px-4 py-2 text-sm font-medium rounded-md border border-input hover:bg-muted transition-colors">Cancel</button>

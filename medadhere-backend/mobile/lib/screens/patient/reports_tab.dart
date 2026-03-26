@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../main.dart';
+import '../../locale/app_locale.dart';
 
 class ReportsTab extends StatelessWidget {
   const ReportsTab({super.key});

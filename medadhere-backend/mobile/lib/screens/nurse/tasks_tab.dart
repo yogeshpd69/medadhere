@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import '../../main.dart';
+import '../../locale/app_locale.dart';
 import '../../api_config.dart';
 import '../../services/auth_service.dart';
+import '../shared/patient_cardex_screen.dart';
 
 class TasksTab extends StatefulWidget {
   const TasksTab({super.key});
@@ -55,6 +56,13 @@ class _TasksTabState extends State<TasksTab> {
             }
           }
         }
+
+        // Sort tasks by scheduled time (e.g. 08:00 AM before 10:00 AM)
+        tasks.sort((a, b) {
+          final timeA = a['scheduledAt'] ?? '';
+          final timeB = b['scheduledAt'] ?? '';
+          return timeA.compareTo(timeB);
+        });
 
         if (mounted) {
           setState(() {
@@ -288,11 +296,26 @@ class _TasksTabState extends State<TasksTab> {
         borderRadius: BorderRadius.circular(14),
         side: BorderSide(color: statusColor.withOpacity(0.3)),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Container(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () {
+          // Navigate to patient cardex when clicking the task
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => PatientCardexScreen(
+                patientId: tk['patientId'],
+                patientName: tk['patientName'] ?? 'Patient',
+                location: 'Ward', // Fallback location
+              ),
+            ),
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(color: statusColor.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
               child: Icon(statusIcon, color: statusColor),
@@ -334,6 +357,7 @@ class _TasksTabState extends State<TasksTab> {
                 child: Text(t('nurse.log'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
               ),
           ],
+        ),
         ),
       ),
     );

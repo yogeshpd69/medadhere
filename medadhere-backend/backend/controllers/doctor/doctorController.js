@@ -39,19 +39,7 @@ const createCardex = asyncHandler(async (req, res) => {
   const patient = patientDoc.data();
   const actualPatientId = patientDoc.id;
 
-  // Deactivate existing active schedules for this patient
-  const oldSchedulesQuery = await db.collection(COLLECTIONS.SCHEDULES)
-    .where("patientId", "==", actualPatientId)
-    .where("active", "==", true)
-    .get();
-    
-  if (!oldSchedulesQuery.empty) {
-    const batch = db.batch();
-    oldSchedulesQuery.docs.forEach((doc) => {
-      batch.update(doc.ref, { active: false, deactivatedAt: new Date().toISOString() });
-    });
-    await batch.commit();
-  }
+  // New cardex entries will simply append schedules, keeping previous ones active.
 
   const scheduleData = {
     patientId: actualPatientId,
@@ -77,6 +65,7 @@ const createCardex = asyncHandler(async (req, res) => {
         dosage: d.dosage || "",
         route: d.route || "PO",
         instructions: freq,
+        durationDays: parseInt(d.durationDays) || 7,
         shift: sched.shift || "morning", // Use shift from generator
         doseId: uuidv4(),
         status: "pending",
@@ -108,6 +97,7 @@ const getPatientCardex = asyncHandler(async (req, res) => {
 
   // Robust lookup: if patientId is not a valid doc ID, find by human-readable ID
   let patientDoc = await db.collection(COLLECTIONS.PATIENTS).doc(patientId).get();
+  let humanReadableId = "";
   
   if (!patientDoc.exists) {
     const patientQuery = await db.collection(COLLECTIONS.PATIENTS)
@@ -116,28 +106,58 @@ const getPatientCardex = asyncHandler(async (req, res) => {
       .get();
       
     if (!patientQuery.empty) {
+      humanReadableId = patientId; // The passed ID was the human-readable one
       patientId = patientQuery.docs[0].id;
+      patientDoc = patientQuery.docs[0];
     }
+  } else {
+    humanReadableId = patientDoc.data().patientId || patientId;
   }
+
+  // Fetch active schedules for this patient
+  const snap = await db.collection(COLLECTIONS.SCHEDULES)
+    .where("patientId", "==", patientId)
+    .where("active", "==", true)
+    .get();
 
   let schedules = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   
-  // Optimization: Default to a 7-day window (Today +/- 3 days) to prevent bloat
-  // unless the UI specifically asks for a date or we want the full history
-  const today = new Date();
-  const threeDaysAgo = new Date(today.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-  const threeDaysAhead = new Date(today.getTime() + 4 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  // Replaced previous ±3 day filtering with full active schedule response
 
-  schedules = schedules.map((s) => ({
-    ...s,
-    doses: (s.doses || []).filter((dose) => {
-      if (!dose.scheduledAt) return false;
-      const datePart = dose.scheduledAt.split('T')[0];
-      return datePart >= threeDaysAgo && datePart <= threeDaysAhead;
-    })
-  }));
+  // Include diagnosis/diet/specialAdvice from the latest schedule for cardex display
+  const latestSchedule = schedules[0] || {};
+  res.json({
+    schedules,
+    humanReadableId,
+    diagnosis: latestSchedule.diagnosis || "",
+    diet: latestSchedule.diet || "",
+    specialAdvice: latestSchedule.specialAdvice || "",
+  });
+});
 
-  res.json({ schedules });
+
+// DELETE /doctor/schedules/:scheduleId/doses/:doseId  → Remove a specific medication
+const deleteMedication = asyncHandler(async (req, res) => {
+  const { scheduleId, doseId } = req.params;
+
+  const schedRef = db.collection(COLLECTIONS.SCHEDULES).doc(scheduleId);
+  const schedSnap = await schedRef.get();
+  
+  if (!schedSnap.exists) {
+    return res.status(404).json({ message: "Schedule not found" });
+  }
+  
+  const schedData = schedSnap.data();
+  // Filter out the requested dose
+  const newDoses = (schedData.doses || []).filter(d => d.doseId !== doseId);
+  
+  if (newDoses.length === (schedData.doses || []).length) {
+    return res.status(404).json({ message: "Dose not found in schedule" });
+  }
+
+  await schedRef.update({ doses: newDoses });
+
+  res.json({ message: "Medication removed successfully", doseId });
 });
 
 // GET /doctor/patients  → Get assigned patients for this doctor
@@ -188,7 +208,7 @@ const chatWithBot = asyncHandler(async (req, res) => {
       }
     }
 
-    const { reply, updatedHistory } = await askHealthChatbot(message, conversationHistory || []);
+    const { reply, updatedHistory } = await askHealthChatbot(message, conversationHistory || [], "doctor");
     
     // Save to persistent storage
     await addMessageToConversation(req.user.uid, "doctor", message, reply);
@@ -213,6 +233,13 @@ const getChatbotHistory = asyncHandler(async (req, res) => {
   });
 });
 
+// GET /doctor/chatbot/conversations  → Retrieve all conversation threads
+const getChatbotConversations = asyncHandler(async (req, res) => {
+  const { getUserAllConversations } = require("../../services/conversationService");
+  const result = await getUserAllConversations(req.user.uid);
+  res.json(result);
+});
+
 // GET /doctor/notifications  → View doctor's notification history
 const getNotifications = asyncHandler(async (req, res) => {
   const snap = await db
@@ -226,12 +253,32 @@ const getNotifications = asyncHandler(async (req, res) => {
   res.json({ notifications });
 });
 
+// PATCH /doctor/notifications/read  → Mark all as read
+const markNotificationsRead = asyncHandler(async (req, res) => {
+  const snap = await db
+    .collection(COLLECTIONS.NOTIFICATIONS)
+    .where("targetUserId", "==", req.user.uid)
+    .where("read", "==", false)
+    .get();
+
+  if (snap.empty) return res.json({ message: "No unread notifications" });
+
+  const batch = db.batch();
+  snap.docs.forEach((doc) => batch.update(doc.ref, { read: true }));
+  await batch.commit();
+
+  res.json({ message: "Notifications marked as read" });
+});
+
 module.exports = {
   createCardex,
   getPatientCardex,
   getPatientsForDoctor,
   getProfile,
   getNotifications,
+  markNotificationsRead,
   chatWithBot,
   getChatbotHistory,
+  getChatbotConversations,
+  deleteMedication,
 };

@@ -32,15 +32,14 @@ class AuthService {
           await prefs.setString(uidKey, data['uid']);
         }
         
-        // Register FCM Token - wrap in try catch so it doesn't break login if it fails (e.g. on Web)
-        try {
-          final token = await FirebaseMessaging.instance.getToken();
+        // Register FCM Token asynchronously so it doesn't block the login flow
+        FirebaseMessaging.instance.getToken().then((token) {
           if (token != null) {
-            await updateFCMToken(token);
+            updateFCMToken(token);
           }
-        } catch (fcmError) {
+        }).catchError((fcmError) {
           print("FCM Token Error (expected on some web configs): $fcmError");
-        }
+        });
 
         return {"success": true, "data": data};
       } else {

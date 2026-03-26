@@ -28,4 +28,18 @@ class PatientService {
       return {"success": false, "message": "Connection error"};
     }
   }
+  /// Marks a notification as read
+  static Future<bool> markNotificationRead(String notifId) async {
+    final token = await AuthService.getToken();
+    if (token == null) return false;
+    try {
+      final response = await http.patch(
+        Uri.parse("${ApiConfig.baseUrl}/patient/notifications/$notifId/read"),
+        headers: {"Authorization": "Bearer $token"},
+      );
+      return response.statusCode == 200;
+    } catch (e) {
+      return false;
+    }
+  }
 }

@@ -27,6 +27,7 @@ const _en = {
   // Landing
   'app.name': 'MedAdhere',
   'app.tagline': 'Cloud-Based Medication Adherence Monitoring',
+  'landing.subtitle': 'Your health, our priority',
   'landing.select_role': 'SELECT YOUR ROLE',
   'landing.nurse': 'Nurse',
   'landing.doctor': 'Doctor',
@@ -143,6 +144,12 @@ const _en = {
   'chatbot.patient_hint': 'Ask about a medication or report...',
   'chatbot.thinking': 'Thinking...',
   'chatbot.ai_assistant': 'AI Assistant',
+  'chatbot.history_title': 'AI Assistant History',
+  'chatbot.no_chats': 'No conversations yet',
+  'chatbot.start_new': 'Start New Chat',
+  'chatbot.new_conv': 'New Conversation',
+  'chatbot.today': 'Today',
+  'chatbot.yesterday': 'Yesterday',
 
   // Language
   'lang.english': 'English',
@@ -156,6 +163,7 @@ const _ne = {
   // Landing
   'app.name': 'MedAdhere',
   'app.tagline': 'क्लाउड-आधारित औषधि पालना निगरानी प्रणाली',
+  'landing.subtitle': 'तपाईंको स्वास्थ्य, हाम्रो प्राथमिकता',
   'landing.select_role': 'आफ्नो भूमिका छान्नुहोस्',
   'landing.nurse': 'नर्स',
   'landing.doctor': 'डाक्टर',
@@ -272,6 +280,12 @@ const _ne = {
   'chatbot.patient_hint': 'औषधि वा रिपोर्ट बारे सोध्नुहोस्...',
   'chatbot.thinking': 'सोच्दै...',
   'chatbot.ai_assistant': 'AI सहायक',
+  'chatbot.history_title': 'AI सहायक इतिहास',
+  'chatbot.no_chats': 'अझै कुनै कुराकानी छैन',
+  'chatbot.start_new': 'नयाँ च्याट सुरु गर्नुहोस्',
+  'chatbot.new_conv': 'नयाँ कुराकानी',
+  'chatbot.today': 'आज',
+  'chatbot.yesterday': 'हिजो',
 
   // Language
   'lang.english': 'English',
@@ -279,3 +293,17 @@ const _ne = {
   'lang.current': 'नेपाली',
   'lang.switch': 'Switch to English',
 };
+
+/// InheritedWidget to provide AppLocale to the entire widget tree.
+class LocaleProvider extends InheritedNotifier<AppLocale> {
+  const LocaleProvider({super.key, required AppLocale locale, required super.child})
+      : super(notifier: locale);
+
+  static AppLocale of(BuildContext context) {
+    final provider = context.dependOnInheritedWidgetOfExactType<LocaleProvider>();
+    if (provider == null) {
+      throw Exception("LocaleProvider not found in context. Make sure the app is wrapped in LocaleProvider.");
+    }
+    return provider.notifier!;
+  }
+}

@@ -14,7 +14,7 @@ export default function CardexPage() {
         diagnosis: "",
         diet: "",
         specialAdvice: "",
-        doses: [{ medicineName: "", dosage: "", route: "PO", instructions: "OD", dateStarted: new Date().toISOString().split("T")[0] }],
+        doses: [{ medicineName: "", dosage: "", route: "PO", instructions: "OD", durationDays: "7", dateStarted: new Date().toISOString().split("T")[0] }],
     });
 
     useEffect(() => { fetchPatients(); }, []);
@@ -52,7 +52,7 @@ export default function CardexPage() {
     const addDoseRow = () => {
         setCardexData({
             ...cardexData,
-            doses: [...cardexData.doses, { medicineName: "", dosage: "", route: "PO", instructions: "OD", dateStarted: new Date().toISOString().split("T")[0] }]
+            doses: [...cardexData.doses, { medicineName: "", dosage: "", route: "PO", instructions: "OD", durationDays: "7", dateStarted: new Date().toISOString().split("T")[0] }]
         });
     };
 
@@ -69,7 +69,7 @@ export default function CardexPage() {
             alert("Cardex Record Saved Successfully!");
             setCardexData({
                 diagnosis: "", diet: "", specialAdvice: "",
-                doses: [{ medicineName: "", dosage: "", route: "PO", instructions: "OD", dateStarted: new Date().toISOString().split("T")[0] }]
+                doses: [{ medicineName: "", dosage: "", route: "PO", instructions: "OD", durationDays: "7", dateStarted: new Date().toISOString().split("T")[0] }]
             });
             fetchExistingCardex(selectedPatient);
         } catch (err) { alert("Failed to save Cardex"); console.error(err); }
@@ -83,7 +83,7 @@ export default function CardexPage() {
     return (
         <div className="flex flex-col gap-6 max-w-6xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-700">
 
-            {/* Header styled like Bir Hospital */}
+            {/* Header styled like Hospital */}
             <div className="bg-white border-2 border-slate-300 rounded-lg shadow-md overflow-hidden">
                 <div className="bg-gradient-to-r from-slate-700 to-slate-800 text-white text-center py-4 px-6">
                     <h1 className="text-xl font-bold tracking-widest uppercase">Cardex Record</h1>
@@ -125,24 +125,29 @@ export default function CardexPage() {
                                     <th className="px-4 py-2.5">Each Dose</th>
                                     <th className="px-4 py-2.5">Route</th>
                                     <th className="px-4 py-2.5">Directions</th>
-                                    <th className="px-4 py-2.5">Status</th>
+                                    <th className="px-4 py-2.5">Duration</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y">
-                                {existingCardex.map(s => (s.doses || []).map((d: any, idx: number) => (
-                                    <tr key={`${s.id}-${idx}`} className="text-xs hover:bg-slate-50/50">
-                                        <td className="px-4 py-2.5 text-slate-500">{d.scheduledAt?.split('T')[0] || s.createdAt?.split('T')[0] || '—'}</td>
-                                        <td className="px-4 py-2.5 font-semibold">{d.medicineName}</td>
-                                        <td className="px-4 py-2.5">{d.dosage}</td>
-                                        <td className="px-4 py-2.5">{d.route || 'PO'}</td>
-                                        <td className="px-4 py-2.5">{d.instructions || 'OD'}</td>
-                                        <td className="px-4 py-2.5">
-                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${d.status === 'taken' ? 'bg-green-100 text-green-700' : d.status === 'pending' ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-500'}`}>
-                                                {d.status || 'active'}
-                                            </span>
-                                        </td>
-                                    </tr>
-                                )))}
+                                {existingCardex.flatMap(s => {
+                                    // Group doses by medicine name
+                                    const grouped: Record<string, any> = {};
+                                    (s.doses || []).forEach((d: any) => {
+                                        if (!grouped[d.medicineName]) {
+                                            grouped[d.medicineName] = { ...d, createdAt: s.createdAt };
+                                        }
+                                    });
+                                    return Object.values(grouped).map((d: any, idx: number) => (
+                                        <tr key={`${s.id}-${idx}`} className="text-xs hover:bg-slate-50/50">
+                                            <td className="px-4 py-2.5 text-slate-500">{d.scheduledAt?.split('T')[0] || d.createdAt?.split('T')[0] || '—'}</td>
+                                            <td className="px-4 py-2.5 font-semibold">{d.medicineName}</td>
+                                            <td className="px-4 py-2.5">{d.dosage}</td>
+                                            <td className="px-4 py-2.5">{d.route || 'PO'}</td>
+                                            <td className="px-4 py-2.5">{d.instructions || 'OD'}</td>
+                                            <td className="px-4 py-2.5 font-medium">{d.durationDays || 7} Days</td>
+                                        </tr>
+                                    ));
+                                })}
                             </tbody>
                         </table>
                     </div>

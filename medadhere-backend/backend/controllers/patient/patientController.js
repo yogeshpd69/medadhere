@@ -206,7 +206,8 @@ const chatWithBot = asyncHandler(async (req, res) => {
 
     const { reply, updatedHistory } = await askHealthChatbot(
       message,
-      conversationHistory
+      conversationHistory,
+      "patient"
     );
 
     // Save to persistent storage
@@ -275,6 +276,10 @@ const triggerEmergency = asyncHandler(async (req, res) => {
     if (!staffSnap.exists) {
       // Then supervisors (who act as doctors in many flows)
       staffSnap = await db.collection(COLLECTIONS.SUPERVISORS).doc(staffId).get();
+    }
+    if (!staffSnap.exists) {
+      // Finally check dedicated doctors collection
+      staffSnap = await db.collection(COLLECTIONS.DOCTORS).doc(staffId).get();
     }
 
     if (staffSnap.exists) {

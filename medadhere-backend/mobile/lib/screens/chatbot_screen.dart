@@ -1,13 +1,14 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import '../main.dart';
+import '../locale/app_locale.dart';
 import '../api_config.dart';
 import '../services/auth_service.dart';
 
 class ChatbotScreen extends StatefulWidget {
   final String role; // 'patient', 'nurse', or 'doctor'
-  const ChatbotScreen({super.key, required this.role});
+  final String? conversationDate; // Optional date 'YYYY-MM-DD'
+  const ChatbotScreen({super.key, required this.role, this.conversationDate});
 
   @override
   State<ChatbotScreen> createState() => _ChatbotScreenState();
@@ -36,6 +37,52 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
           ? 'Hello! I\'m your Clinical AI Assistant. I can help clarify clinical terms, explain lab results, or provide evidence-based guidelines. How can I assist you today?'
           : 'Hello! I\'m your MedAdhere Health Assistant. I can explain your medications, help interpret your lab reports, or answer general health questions. How can I help you today?',
     ));
+    // Load history when initialized
+    _loadHistory();
+  }
+
+  Future<void> _loadHistory() async {
+    final token = await AuthService.getToken();
+    if (token == null) return;
+
+    try {
+      String endpoint = '${ApiConfig.baseUrl}/${widget.role}/chatbot/history';
+      if (widget.conversationDate != null) {
+        endpoint += '?date=${widget.conversationDate}';
+      }
+
+      final response = await http.get(
+        Uri.parse(endpoint),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['found'] == true && data['history'] != null) {
+          if (mounted) {
+            setState(() {
+              _conversationHistory = data['history'];
+              // Add history to _messages (skip the very first system message if any)
+              for (var msg in _conversationHistory) {
+                final role = msg['role'];
+                final text = msg['content'] ?? msg['parts']?[0]?['text'] ?? '';
+                if (role == 'user') {
+                  _messages.add(_Msg(true, text));
+                } else if (role == 'assistant' || role == 'model') {
+                  _messages.add(_Msg(false, text));
+                }
+              }
+            });
+            _scrollToBottom();
+          }
+        }
+      }
+    } catch (e) {
+      print('Failed to load history: $e');
+    }
   }
 
   Future<void> _send() async {
@@ -64,7 +111,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         },
         body: jsonEncode({
           'message': text,
-          'conversationHistory': _conversationHistory,
+          'useServerHistory': true, // Use history maintained on the server
+          'conversationHistory': _conversationHistory, // Also send local context as fallback
         }),
       );
 

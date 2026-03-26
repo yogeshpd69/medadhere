@@ -39,7 +39,28 @@ export default function DashboardOverview() {
                     nursesActive: nursesRes.nurses?.filter((n: any) => n.active).length || 0,
                     doctorsTotal: doctorsRes.doctors?.length || 0,
                     patientsTotal: patientsRes.patients?.length || 0,
+                    avgAdherence: "Loading..." // Initial state
                 });
+
+                // Fetch adherence data asynchronously so it doesn't block the main dashboard load
+                (async () => {
+                    let totalAdherence = 0;
+                    let adherenceCount = 0;
+                    const activePatients = patientsRes.patients?.filter((p: any) => p.active) || [];
+                    
+                    for (const p of activePatients) {
+                        try {
+                            const adData = await supervisorApi.getPatientAdherence(p.uid);
+                            if (adData && adData.adherenceRate && adData.adherenceRate !== "N/A") {
+                                totalAdherence += parseFloat(adData.adherenceRate);
+                                adherenceCount++;
+                            }
+                        } catch (err) { /* ignore individual failures */ }
+                    }
+                    
+                    const avgAdherence = adherenceCount > 0 ? (totalAdherence / adherenceCount).toFixed(1) : "N/A";
+                    setData((prev: any) => ({ ...prev, avgAdherence }));
+                })();
             }
         } catch (err) {
             console.error(err);
@@ -83,7 +104,7 @@ export default function DashboardOverview() {
                 <div className="glass-card p-6 lg:col-span-2 flex flex-col gap-4">
                     <div className="flex justify-between items-center">
                         <h3 className="font-semibold text-lg">{role === 'nurse' ? "Upcoming Doses" : "Active Nurse-Patient Assignments"}</h3>
-                        <button className="text-sm font-medium text-teal-600 hover:text-teal-700 dark:text-teal-400">View All</button>
+                        <Link href="/dashboard/nurses" className="text-sm font-medium text-teal-600 hover:text-teal-700 dark:text-teal-400">View All</Link>
                     </div>
 
                     <div className="relative overflow-x-auto rounded-xl border border-border bg-white shadow-sm">
@@ -115,7 +136,12 @@ export default function DashboardOverview() {
                                                 <td className="px-6 py-4 font-medium">{p.patientName}</td>
                                                 <td className="px-6 py-4 font-medium text-teal-600">{d.medicineName}</td>
                                                 <td className="px-6 py-4">{d.dosage}</td>
-                                                <td className="px-6 py-4 font-semibold">{new Date(d.scheduledAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
+                                                <td className="px-6 py-4 font-semibold">
+                                                    {new Date(d.scheduledAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                                    <span className={`ml-2 px-2 py-0.5 text-xs rounded-full ${d.status === 'taken' ? 'bg-green-100 text-green-700' : d.status === 'missed' ? 'bg-red-100 text-red-700' : d.status === 'delayed' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'}`}>
+                                                        {d.status}
+                                                    </span>
+                                                </td>
                                             </tr>
                                         )))
                                     ) : (
@@ -154,13 +180,27 @@ export default function DashboardOverview() {
                         </div>
                     ) : (
                         <div className="flex-1 flex flex-col items-center justify-center min-h-[250px] relative">
-                            <div className="absolute inset-0 bg-gradient-to-t from-teal-500/10 to-transparent rounded-full blur-[40px] opacity-50" />
-                            <div className="relative flex flex-col items-center justify-center w-48 h-48 rounded-full border-[12px] border-slate-200 shadow-[inset_0_4px_20px_rgba(0,0,0,0.1)] bg-white/80 dark:bg-slate-900/80">
-                                <span className="text-4xl font-extrabold text-slate-400">N/A</span>
-                                <span className="text-xs text-muted-foreground mt-1 font-medium tracking-wide uppercase">No Data</span>
+                            <div className="absolute inset-0 bg-gradient-to-t from-teal-500/10 to-transparent rounded-full blur-[40px] opacity-20 dark:opacity-50" />
+                            <div className={`relative flex flex-col items-center justify-center w-48 h-48 rounded-full border-[12px] shadow-[inset_0_4px_20px_rgba(0,0,0,0.1)] bg-white/90 dark:bg-slate-900/80 transition-all duration-1000 ${
+                                data?.avgAdherence === "Loading..." ? "border-slate-200 animate-pulse" :
+                                data?.avgAdherence !== "N/A" && parseFloat(data?.avgAdherence) >= 90 ? "border-teal-400" :
+                                data?.avgAdherence !== "N/A" && parseFloat(data?.avgAdherence) >= 70 ? "border-amber-400" :
+                                data?.avgAdherence !== "N/A" ? "border-red-400" : "border-slate-200"
+                            }`}>
+                                <span className={`text-5xl font-extrabold ${
+                                    data?.avgAdherence === "Loading..." ? "text-slate-400 text-2xl" :
+                                    data?.avgAdherence !== "N/A" && parseFloat(data?.avgAdherence) >= 90 ? "text-teal-600 dark:text-teal-400" :
+                                    data?.avgAdherence !== "N/A" && parseFloat(data?.avgAdherence) >= 70 ? "text-amber-600 dark:text-amber-400" :
+                                    data?.avgAdherence !== "N/A" ? "text-red-600 dark:text-red-400" : "text-slate-400"
+                                }`}>
+                                    {data?.avgAdherence !== "N/A" && data?.avgAdherence !== "Loading..." ? `${Math.round(parseFloat(data?.avgAdherence))}%` : data?.avgAdherence || "N/A"}
+                                </span>
+                                <span className="text-xs text-muted-foreground mt-1 font-medium tracking-wide uppercase">
+                                    {data?.avgAdherence === "Loading..." ? "Calculating" : data?.avgAdherence !== "N/A" ? "Hospital Avg" : "No Data"}
+                                </span>
                             </div>
                             <p className="text-sm text-center text-muted-foreground mt-4 px-4 font-medium">
-                                Adherence metrics are currently unavailable.
+                                {data?.avgAdherence === "Loading..." ? "Fetching recent logs..." : data?.avgAdherence !== "N/A" ? "Based on daily logs of all active patients." : "Adherence metrics are currently unavailable."}
                             </p>
                         </div>
                     )}

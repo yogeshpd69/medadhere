@@ -154,6 +154,20 @@ const notifyEmergency = async ({ staffDoc, patientName, patientLocation, t }) =>
   });
 };
 
+// ─────────────────────────────────────────────────────────────
+// notifyDoctorDoseLogged
+// Sent to the assigned doctor when nurse logs a dose.
+// ─────────────────────────────────────────────────────────────
+const notifyDoctorDoseLogged = async ({ doctorId, fcmToken, patientName, medicineName, status }) => {
+  await sendPushNotification({
+    targetUserId: doctorId,
+    fcmToken: fcmToken || null,
+    title: "Dose Logged",
+    body: `${medicineName} marked as ${status} for ${patientName}`,
+    data: { type: "DOSE_LOGGED", patientName, medicineName, status },
+  });
+};
+
 module.exports = {
   sendPushNotification,
   notifyNewAssignment,
@@ -162,5 +176,6 @@ module.exports = {
   notifyOverdue,
   notifyDoseConfirmed,
   notifyEmergency,
+  notifyDoctorDoseLogged,
 };
 

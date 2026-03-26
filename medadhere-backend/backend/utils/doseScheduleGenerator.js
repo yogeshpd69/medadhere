@@ -21,6 +21,14 @@ const FREQUENCY_MAP = {
     ], 
     label: "Thrice daily (8 AM, 2 PM, 8 PM)" 
   },
+  TDS: { 
+    times: [
+      { hour: 8, minute: 0, shift: "morning" }, 
+      { hour: 14, minute: 0, shift: "evening" }, 
+      { hour: 20, minute: 0, shift: "night" }
+    ], 
+    label: "Three times daily" 
+  },
   QID: { 
     times: [
       { hour: 8, minute: 0, shift: "morning" }, 

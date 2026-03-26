@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import '../../main.dart';
+import '../../locale/app_locale.dart';
 import '../../api_config.dart';
 import '../../services/auth_service.dart';
+import '../../services/cache_service.dart';
 import '../landing_screen.dart';
 
 class StaffProfileTab extends StatefulWidget {
@@ -29,6 +30,17 @@ class _StaffProfileTabState extends State<StaffProfileTab> {
     final role = await AuthService.getRole() ?? 'nurse';
     if (token == null) return;
 
+    final cacheKey = 'profile_$role';
+    
+    // 1. Try to load from cache first for instant UI
+    final cachedData = await CacheService.get(cacheKey);
+    if (cachedData != null && mounted) {
+      setState(() {
+        _profile = role == 'doctor' ? cachedData['doctor'] : cachedData['nurse'];
+        _loading = false;
+      });
+    }
+
     try {
       if (mounted) setState(() => _role = role);
       final endpoint = role == 'doctor' ? '/doctor/profile' : '/nurse/profile';
@@ -39,6 +51,9 @@ class _StaffProfileTabState extends State<StaffProfileTab> {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
+        // Update cache
+        await CacheService.cache(cacheKey, data, ttl: const Duration(minutes: 30));
+        
         if (mounted) {
           setState(() {
             _profile = role == 'doctor' ? data['doctor'] : data['nurse'];
@@ -64,10 +79,12 @@ class _StaffProfileTabState extends State<StaffProfileTab> {
     if (_profile == null) return const Center(child: Text("Failed to load profile"));
 
     final name = _profile?['fullName'] ?? 'Unknown User';
-    final uid = _profile?['uid'] ?? _profile?['id'] ?? 'N/A';
+    final displayId = _profile?['nurseId'] ?? _profile?['doctorId'] ?? _profile?['uid'] ?? 'N/A';
     final department = _profile?['department'] ?? _profile?['specialty'] ?? 'General';
     final email = _profile?['email'] ?? 'N/A';
     final phone = _profile?['phone'] ?? 'N/A';
+    final shift = _profile?['shift'] ?? t('profile.morning_shift');
+    final hospital = _profile?['hospital'] ?? _profile?['department'] ?? 'Green Valley Hospital';
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -93,7 +110,7 @@ class _StaffProfileTabState extends State<StaffProfileTab> {
                   children: [
                     Text(name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
                     const SizedBox(height: 4),
-                    Text('ID: $uid • $department', style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 13)),
+                    Text('ID: $displayId • $department', style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 13)),
                     const SizedBox(height: 4),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
@@ -111,8 +128,8 @@ class _StaffProfileTabState extends State<StaffProfileTab> {
         // Info tiles
         _infoTile(Icons.email_outlined, t('profile.email'), email, primaryColor),
         _infoTile(Icons.phone_outlined, t('profile.phone'), phone, primaryColor),
-        _infoTile(Icons.access_time, t('profile.shift'), t('profile.morning_shift'), primaryColor),
-        _infoTile(Icons.local_hospital, t('profile.hospital'), 'Green Valley Hospital', primaryColor),
+        _infoTile(Icons.access_time, t('profile.shift'), shift, primaryColor),
+        _infoTile(Icons.local_hospital, t('profile.hospital'), hospital, primaryColor),
 
         const SizedBox(height: 8),
 

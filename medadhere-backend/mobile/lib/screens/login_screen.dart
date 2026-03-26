@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../main.dart';
+import '../locale/app_locale.dart';
 import '../services/auth_service.dart';
 import 'nurse/nurse_dashboard.dart';
 import 'doctor/doctor_dashboard.dart';
@@ -28,7 +28,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   @override
   void initState() {
     super.initState();
-    _animController = AnimationController(vsync: this, duration: const Duration(milliseconds: 600));
+    _animController = AnimationController(vsync: this, duration: const Duration(milliseconds: 300));
     _fadeAnim = CurvedAnimation(parent: _animController, curve: Curves.easeIn);
     _animController.forward();
   }
@@ -70,9 +70,10 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
         nextScreen = const PatientDashboard();
       }
 
-      Navigator.pushReplacement(
+      Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(builder: (context) => nextScreen),
+        (route) => false,
       );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(

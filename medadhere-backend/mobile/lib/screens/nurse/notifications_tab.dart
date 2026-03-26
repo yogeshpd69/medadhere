@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import '../../main.dart';
+import '../../locale/app_locale.dart';
 import '../../api_config.dart';
 import '../../services/auth_service.dart';
+import '../../services/cache_service.dart';
 
 class StaffNotificationsTab extends StatefulWidget {
   const StaffNotificationsTab({super.key});
@@ -28,6 +29,17 @@ class _StaffNotificationsTabState extends State<StaffNotificationsTab> {
     final role = await AuthService.getRole() ?? 'nurse';
     if (token == null) return;
 
+    final cacheKey = 'notifs_$role';
+
+    // 1. Try to load from cache first
+    final cachedData = await CacheService.get(cacheKey);
+    if (cachedData != null && mounted) {
+      setState(() {
+        _notifications = cachedData['notifications'] ?? [];
+        _loading = false;
+      });
+    }
+
     try {
       if (mounted) setState(() => _role = role);
       // Currently doctors and nurses share similar Notification flows, default to nurse if not specified
@@ -40,6 +52,10 @@ class _StaffNotificationsTabState extends State<StaffNotificationsTab> {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
+        
+        // Update cache
+        await CacheService.cache(cacheKey, data, ttl: const Duration(minutes: 5));
+
         if (mounted) {
           setState(() {
             _notifications = data['notifications'] ?? [];
@@ -106,11 +122,27 @@ class _StaffNotificationsTabState extends State<StaffNotificationsTab> {
           children: [
             Text('$unreadCount ${t('notif.unread')}', style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
             TextButton(
-              onPressed: () {
-                // Future enhancement: Mark all as read API call
-                setState(() {
-                  for (var n in _notifications) { n['read'] = true; }
-                });
+              onPressed: () async {
+                final token = await AuthService.getToken();
+                if (token != null) {
+                  final endpoint = _role == 'doctor' ? '/doctor/notifications/read' : '/nurse/notifications/read';
+                  try {
+                    await http.patch(
+                      Uri.parse('${ApiConfig.baseUrl}$endpoint'),
+                      headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+                    );
+                    // Re-fetch from server so read state persists across navigation
+                    await _fetchNotifications();
+                  } catch (e) {
+                    print('Error marking read: $e');
+                    // Fallback to local state update if server call fails
+                    if (mounted) {
+                      setState(() {
+                        for (var n in _notifications) { n['read'] = true; }
+                      });
+                    }
+                  }
+                }
               }, 
               child: Text(t('notif.mark_all'), style: TextStyle(color: primaryColor))
             ),

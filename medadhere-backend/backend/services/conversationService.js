@@ -20,10 +20,13 @@ const addMessageToConversation = async (userId, userRole, message, reply, isAsNe
     const convSnap = await convRef.get();
     
     if (!convSnap.exists) {
-      // Create new conversation
+      // Create new conversation with an auto-generated title
+      const title = message.length > 40 ? message.substring(0, 40) + '...' : message;
+      
       await convRef.set({
         userId,
         userRole,
+        title, // Save the auto-generated title
         createdAt: timestamp,
         updatedAt: timestamp,
         messages: [{

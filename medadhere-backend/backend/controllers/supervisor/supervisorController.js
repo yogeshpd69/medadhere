@@ -113,7 +113,7 @@ const createDoctor = asyncHandler(async (req, res) => {
 const updateDoctor = asyncHandler(async (req, res) => {
   const t = req.t;
   const { uid } = req.params;
-  const allowed = ["fullName", "email", "phone", "specialty", "active", "preferredLang"];
+  const allowed = ["fullName", "doctorId", "email", "phone", "specialty", "active", "preferredLang"];
   const updates = {};
   allowed.forEach((k) => { if (req.body[k] !== undefined) updates[k] = req.body[k]; });
 
@@ -131,7 +131,14 @@ const getDoctors = asyncHandler(async (req, res) => {
 // DELETE /supervisor/doctors/:uid
 const deleteDoctor = asyncHandler(async (req, res) => {
   const { uid } = req.params;
-  await db.collection(COLLECTIONS.DOCTORS).doc(uid).delete();
+  const batch = db.batch();
+  
+  batch.delete(db.collection(COLLECTIONS.DOCTORS).doc(uid));
+
+  const assignSnap = await db.collection(COLLECTIONS.ASSIGNMENTS).where("nurseId", "==", uid).get();
+  assignSnap.docs.forEach((d) => batch.delete(d.ref));
+
+  await batch.commit();
   res.json({ message: "Doctor completely removed from database" });
 });
 
@@ -140,7 +147,7 @@ const deleteDoctor = asyncHandler(async (req, res) => {
 // POST /supervisor/nurses  → Create a nurse account
 const createNurse = asyncHandler(async (req, res) => {
   const t = req.t;
-  const { fullName, nurseId, email, phone, department, password, preferredLang } = req.body;
+  const { fullName, nurseId, email, phone, department, shift, password, preferredLang } = req.body;
 
   // Hash password for custom JWT auth
   const passwordHash = await bcrypt.hash(password, 10);
@@ -156,6 +163,7 @@ const createNurse = asyncHandler(async (req, res) => {
     email: email || null,
     phone,
     department,
+    shift: shift || "morning",
     passwordHash,
     role: "nurse",
     preferredLang: preferredLang || "en",
@@ -171,7 +179,7 @@ const createNurse = asyncHandler(async (req, res) => {
 const updateNurse = asyncHandler(async (req, res) => {
   const t = req.t;
   const { uid } = req.params;
-  const allowed = ["fullName", "email", "phone", "department", "active", "preferredLang"];
+  const allowed = ["fullName", "nurseId", "email", "phone", "department", "shift", "active", "preferredLang"];
   const updates = {};
   allowed.forEach((k) => { if (req.body[k] !== undefined) updates[k] = req.body[k]; });
 
@@ -189,7 +197,14 @@ const getNurses = asyncHandler(async (req, res) => {
 // DELETE /supervisor/nurses/:uid
 const deleteNurse = asyncHandler(async (req, res) => {
   const { uid } = req.params;
-  await db.collection(COLLECTIONS.NURSES).doc(uid).delete();
+  const batch = db.batch();
+  
+  batch.delete(db.collection(COLLECTIONS.NURSES).doc(uid));
+
+  const assignSnap = await db.collection(COLLECTIONS.ASSIGNMENTS).where("nurseId", "==", uid).get();
+  assignSnap.docs.forEach((d) => batch.delete(d.ref));
+
+  await batch.commit();
   res.json({ message: "Nurse completely removed from database" });
 });
 
@@ -243,7 +258,7 @@ const updatePatient = asyncHandler(async (req, res) => {
   const t = req.t;
   const { uid } = req.params;
   const allowed = [
-    "fullName", "dob", "gender", "email", "phone",
+    "fullName", "patientId", "dob", "gender", "email", "phone",
     "emergencyContactName", "emergencyContactPhone",
     "bloodGroup", "medicalHistory", "diagnosedDiseases", "preferredLang",
   ];
@@ -300,7 +315,17 @@ const deactivatePatient = asyncHandler(async (req, res) => {
 const deletePatient = asyncHandler(async (req, res) => {
   const t = req.t;
   const { uid } = req.params;
-  await db.collection(COLLECTIONS.PATIENTS).doc(uid).delete();
+  const batch = db.batch();
+
+  batch.delete(db.collection(COLLECTIONS.PATIENTS).doc(uid));
+
+  const assignSnap = await db.collection(COLLECTIONS.ASSIGNMENTS).where("patientId", "==", uid).get();
+  assignSnap.docs.forEach((d) => batch.delete(d.ref));
+
+  const scheduleSnap = await db.collection(COLLECTIONS.SCHEDULES).where("patientId", "==", uid).get();
+  scheduleSnap.docs.forEach((d) => batch.delete(d.ref));
+
+  await batch.commit();
   res.json({ message: "Patient record completely removed" });
 });
 
@@ -507,21 +532,28 @@ const getOverview = asyncHandler(async (req, res) => {
   const patientMap = {};
 
   if (nurseIds.length > 0 || patientIds.length > 0) {
-    const [nurseDocs, patientDocs] = await Promise.all([
+    const [nurseDocs, patientDocs, supervisorDocs, doctorDocs] = await Promise.all([
       nurseIds.length ? Promise.all(nurseIds.map(id => db.collection(COLLECTIONS.NURSES).doc(id).get())) : [],
-      patientIds.length ? Promise.all(patientIds.map(id => db.collection(COLLECTIONS.PATIENTS).doc(id).get())) : []
+      patientIds.length ? Promise.all(patientIds.map(id => db.collection(COLLECTIONS.PATIENTS).doc(id).get())) : [],
+      nurseIds.length ? Promise.all(nurseIds.map(id => db.collection(COLLECTIONS.SUPERVISORS).doc(id).get())) : [],
+      nurseIds.length ? Promise.all(nurseIds.map(id => db.collection(COLLECTIONS.DOCTORS).doc(id).get())) : []
     ]);
 
-    nurseDocs.forEach(doc => { if (doc.exists) nurseMap[doc.id] = doc.data().fullName; });
-    patientDocs.forEach(doc => { if (doc.exists) patientMap[doc.id] = doc.data().fullName; });
+    nurseDocs.forEach(doc => { if (doc.exists) nurseMap[doc.id] = doc.data().fullName || doc.data().name; });
+    supervisorDocs.forEach(doc => { if (doc.exists && !nurseMap[doc.id]) nurseMap[doc.id] = doc.data().fullName || doc.data().name; });
+    doctorDocs.forEach(doc => { if (doc.exists && !nurseMap[doc.id]) nurseMap[doc.id] = doc.data().fullName || doc.data().name; });
+    
+    patientDocs.forEach(doc => { if (doc.exists) patientMap[doc.id] = doc.data().fullName || doc.data().name; });
   }
 
-  // Enrich assignment array with valid human-readable names
-  const enrichedAssignments = assignments.map(a => ({
-    ...a,
-    nurseName: nurseMap[a.nurseId] || a.nurseId,
-    patientName: patientMap[a.patientId] || a.patientId,
-  }));
+  // Enrich assignment array with valid human-readable names and filter orphans
+  const enrichedAssignments = assignments
+    .filter(a => nurseMap[a.nurseId] && patientMap[a.patientId])
+    .map(a => ({
+      ...a,
+      nurseName: nurseMap[a.nurseId],
+      patientName: patientMap[a.patientId],
+    }));
 
   // Fetch pending doses or something similar to get an overview of actual adherece.
   // For the moment, we just count the active arrays

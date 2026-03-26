@@ -111,8 +111,10 @@ const getPatientSchedule = asyncHandler(async (req, res) => {
       ),
     }));
   } else {
-    // Default to Today +/- 3 days if no date requested to prevent bloat
-    const today = new Date();
+    // Default to Today +/- 3 days if no date requested to prevent bloat (use NPT)
+    const now = new Date();
+    const nptOffset = 5 * 60 + 45;
+    const today = new Date(now.getTime() + nptOffset * 60000);
     const threeDaysAgo = new Date(today.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
     const threeDaysAhead = new Date(today.getTime() + 4 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
 
@@ -131,7 +133,11 @@ const getPatientSchedule = asyncHandler(async (req, res) => {
 
 // GET /nurse/pending  → Today's pending doses across all assigned patients
 const getTodayPending = asyncHandler(async (req, res) => {
-  const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD
+  // Use NPT (UTC+5:45) to match local date context
+  const now = new Date();
+  const nptOffset = 5 * 60 + 45; // minutes
+  const nptNow = new Date(now.getTime() + nptOffset * 60000);
+  const today = nptNow.toISOString().split("T")[0]; // YYYY-MM-DD in NPT
 
   const assignSnap = await db
     .collection(COLLECTIONS.ASSIGNMENTS)
@@ -152,7 +158,7 @@ const getTodayPending = asyncHandler(async (req, res) => {
     for (const schedDoc of schedSnap.docs) {
       const sched = schedDoc.data();
       const todayDoses = (sched.doses || []).filter(
-        (d) => d.status === "pending" && d.scheduledAt?.startsWith(today)
+        (d) => d.scheduledAt?.startsWith(today)
       );
       if (todayDoses.length > 0) {
         pending.push({
@@ -248,6 +254,25 @@ const logDose = asyncHandler(async (req, res) => {
         medicineName: dose.medicineName,
         t,
       });
+
+      // Also notify assigned doctor(s)
+      const { notifyDoctorDoseLogged } = require("../../services/notificationService");
+      const docAssignSnap = await db.collection("doctor_assignments")
+        .where("patientId", "==", patientId)
+        .get();
+      for (const assignDoc of docAssignSnap.docs) {
+        const doctorId = assignDoc.data().doctorId;
+        const doctorSnap = await db.collection(COLLECTIONS.DOCTORS).doc(doctorId).get();
+        if (doctorSnap.exists) {
+          await notifyDoctorDoseLogged({
+            doctorId,
+            fcmToken: doctorSnap.data().fcmToken,
+            patientName: patient.fullName,
+            medicineName: dose.medicineName,
+            status,
+          });
+        }
+      }
     }
   }
 
@@ -322,19 +347,71 @@ const getNotifications = asyncHandler(async (req, res) => {
   res.json({ notifications });
 });
 
+// PATCH /nurse/notifications/read  → Mark all as read
+const markNotificationsRead = asyncHandler(async (req, res) => {
+  const snap = await db
+    .collection(COLLECTIONS.NOTIFICATIONS)
+    .where("targetUserId", "==", req.user.uid)
+    .where("read", "==", false)
+    .get();
+
+  if (snap.empty) return res.json({ message: "No unread notifications" });
+
+  const batch = db.batch();
+  snap.docs.forEach((doc) => batch.update(doc.ref, { read: true }));
+  await batch.commit();
+
+  res.json({ message: "Notifications marked as read" });
+});
+
 const { askHealthChatbot } = require("../../services/chatbotService");
+const { addMessageToConversation, getConversationHistory } = require("../../services/conversationService");
 
 // POST /nurse/chatbot  → Multi-turn clinical AI assistant
 const chatWithBot = asyncHandler(async (req, res) => {
-  const { message, conversationHistory } = req.body;
+  const { message, useServerHistory } = req.body;
   if (!message) return res.status(400).json({ message: "Message is required" });
 
   try {
-    const { reply, updatedHistory } = await askHealthChatbot(message, conversationHistory || []);
-    res.json({ reply, updatedHistory });
+    // Fetch conversation history from server if requested
+    let conversationHistory = [];
+    if (useServerHistory) {
+      const histResult = await getConversationHistory(req.user.uid);
+      if (histResult.found) {
+        conversationHistory = histResult.history;
+      }
+    }
+
+    const { reply, updatedHistory } = await askHealthChatbot(message, conversationHistory || [], "nurse");
+
+    // Save to persistent storage
+    await addMessageToConversation(req.user.uid, "nurse", message, reply);
+
+    res.json({ reply, updatedHistory, savedServer: true });
   } catch (err) {
+    console.error("[nurse chatbot]", err.message);
     res.status(500).json({ message: "Chatbot error" });
   }
+});
+
+// GET /nurse/chatbot/history  → Retrieve conversation history from server
+const getChatbotHistory = asyncHandler(async (req, res) => {
+  const { date } = req.query; // optional: YYYY-MM-DD
+  const histResult = await getConversationHistory(req.user.uid, date);
+  
+  res.json({
+    history: histResult.history,
+    found: histResult.found,
+    createdAt: histResult.createdAt,
+    date: date || new Date().toISOString().split('T')[0],
+  });
+});
+
+// GET /nurse/chatbot/conversations  → Retrieve all conversation threads
+const getChatbotConversations = asyncHandler(async (req, res) => {
+  const { getUserAllConversations } = require("../../services/conversationService");
+  const result = await getUserAllConversations(req.user.uid);
+  res.json(result);
 });
 
 module.exports = {
@@ -348,6 +425,9 @@ module.exports = {
   addClinicalNote,
   getClinicalNotes,
   getNotifications,
+  markNotificationsRead,
   chatWithBot,
+  getChatbotHistory,
+  getChatbotConversations,
 };
 
