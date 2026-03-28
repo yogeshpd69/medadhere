@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../locale/app_locale.dart';
-import '../chat_history_screen.dart';
+import '../chatbot_screen.dart';
 import 'schedule_tab.dart';
 import 'reports_tab.dart';
 import 'notifications_tab.dart';
@@ -96,7 +96,7 @@ class _PatientDashboardState extends State<PatientDashboard> {
                     label: t('chatbot.ai_assistant'),
                     icon: Icons.auto_awesome,
                     color: Colors.teal,
-                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChatHistoryScreen(role: 'patient'))),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChatbotScreen(role: 'patient'))),
                   ),
                 ),
                 const SizedBox(width: 12),

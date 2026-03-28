@@ -8,16 +8,21 @@ const JWT_SECRET = process.env.JWT_SECRET || "fallback_secret";
 // Verifies EITHER a custom JWT (Nurse/Patient) OR 
 // a Firebase ID token (Supervisor) from Authorization header.
 // Attaches decoded user + Firestore profile to req.user
-// ─────────────────────────────────────────────────────────────
 const verifyToken = async (req, res, next) => {
   const t = req.t;
   try {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      console.log(`[auth] Rejecting token: missing or not Bearer (Header: ${authHeader})`);
       return res.status(401).json({ message: t("auth.token_missing") });
     }
 
     const token = authHeader.split("Bearer ")[1];
+    if (token === "null" || token === "undefined" || !token) {
+      console.log(`[auth] Rejecting token: parsed token is ${token}`);
+      return res.status(401).json({ message: t("auth.token_missing") });
+    }
+
     let decoded = null;
     let isFirebaseToken = false;
 
@@ -30,6 +35,7 @@ const verifyToken = async (req, res, next) => {
         decoded = await auth.verifyIdToken(token);
         isFirebaseToken = true;
       } catch (fbErr) {
+        console.log(`[auth] Rejecting token: both JWT and Firebase verification failed. Token snippet: ${token.substring(0, 10)}... fbErr: ${fbErr.message}`);
         return res.status(401).json({ message: t("auth.token_invalid") });
       }
     }
@@ -70,6 +76,7 @@ const verifyToken = async (req, res, next) => {
     }
 
     if (!userDoc || !userDoc.exists) {
+      console.log(`[auth] Rejecting token: Role '${role}' but userDoc not found for UID '${uid}'`);
       return res.status(401).json({ message: t("auth.unauthorized") });
     }
 

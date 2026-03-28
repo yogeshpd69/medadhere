@@ -76,7 +76,29 @@ class _StaffProfileTabState extends State<StaffProfileTab> {
     final primaryColor = _role == 'doctor' ? Colors.deepOrange : Colors.indigo;
 
     if (_loading) return const Center(child: CircularProgressIndicator());
-    if (_profile == null) return const Center(child: Text("Failed to load profile"));
+    if (_profile == null) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Text("Failed to load profile. Your session may be invalid."),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: () {
+                AuthService.logout();
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(builder: (_) => const LandingScreen()),
+                  (route) => false,
+                );
+              },
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+              child: const Text("Log Out"),
+            ),
+          ],
+        ),
+      );
+    }
 
     final name = _profile?['fullName'] ?? 'Unknown User';
     final displayId = _profile?['nurseId'] ?? _profile?['doctorId'] ?? _profile?['uid'] ?? 'N/A';

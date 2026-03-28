@@ -26,7 +26,10 @@ class AuthService {
 
       if (response.statusCode == 200) {
         final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(tokenKey, data['idToken'] ?? data['accessToken']);
+        final token = data['idToken'] ?? data['accessToken'];
+        if (token != null) {
+          await prefs.setString(tokenKey, token);
+        }
         await prefs.setString(roleKey, role);
         if (data['uid'] != null) {
           await prefs.setString(uidKey, data['uid']);

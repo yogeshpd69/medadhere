@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../locale/app_locale.dart';
-import '../chat_history_screen.dart';
+import '../chatbot_screen.dart';
 import 'patients_tab.dart';
 import 'tasks_tab.dart';
 import 'notifications_tab.dart';
@@ -47,7 +47,7 @@ class _NurseDashboardState extends State<NurseDashboard> {
         heroTag: 'nurse_chatbot',
         backgroundColor: Colors.indigo,
         onPressed: () {
-          Navigator.push(context, MaterialPageRoute(builder: (_) => const ChatHistoryScreen(role: 'nurse')));
+          Navigator.push(context, MaterialPageRoute(builder: (_) => const ChatbotScreen(role: 'nurse')));
         },
         child: const Icon(Icons.psychology_rounded, color: Colors.white),
       ),

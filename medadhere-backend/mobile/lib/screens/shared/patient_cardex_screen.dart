@@ -4,13 +4,15 @@ import '../../services/cardex_service.dart';
 import '../../services/auth_service.dart';
 
 class PatientCardexScreen extends StatefulWidget {
-  final String patientId;
+  final String patientId;        // Firebase UID — used for API calls
+  final String? patientDisplayId; // Human-readable ID — shown in the header
   final String patientName;
   final String location;
 
   const PatientCardexScreen({
-    super.key, 
-    required this.patientId, 
+    super.key,
+    required this.patientId,
+    this.patientDisplayId,
     required this.patientName,
     required this.location,
   });
@@ -23,6 +25,7 @@ class _PatientCardexScreenState extends State<PatientCardexScreen> {
   bool _loading = true;
   String _role = 'nurse';
   Map<String, dynamic>? _cardexData;
+  bool _showHistory = false;
 
   @override
   void initState() {
@@ -323,7 +326,8 @@ class _PatientCardexScreenState extends State<PatientCardexScreen> {
           Row(
             children: [
               _headerInfo("Patient Name", widget.patientName, flex: 2),
-              _headerInfo("Inpatient No.", _cardexData?['humanReadableId'] ?? widget.patientId),
+              _headerInfo("Inpatient No.",
+                _cardexData?['humanReadableId'] ?? widget.patientDisplayId ?? widget.patientId),
             ],
           ),
           const SizedBox(height: 12),
@@ -400,7 +404,9 @@ class _PatientCardexScreenState extends State<PatientCardexScreen> {
   }
 
   Widget _buildMedicationTable(Color primaryColor) {
-    // Group doses by medicine name so each medicine appears only once
+    final now = DateTime.now();
+
+    // Group doses by medicine name
     final Map<String, Map<String, dynamic>> grouped = {};
     final schedules = _cardexData?['schedules'] as List? ?? [];
     for (var s in schedules) {
@@ -413,7 +419,79 @@ class _PatientCardexScreenState extends State<PatientCardexScreen> {
         grouped[name]!['allDoses'].add({'id': s['id'], ...d});
       }
     }
-    final uniqueMeds = grouped.values.toList();
+
+    // Split active vs expired based on whether the last scheduled dose is in the past
+    final activeMeds = <Map<String, dynamic>>[];
+    final expiredMeds = <Map<String, dynamic>>[];
+    for (final med in grouped.values) {
+      final allDoses = med['allDoses'] as List;
+      DateTime lastDose = DateTime(2000);
+      for (final d in allDoses) {
+        final dt = DateTime.tryParse(d['scheduledAt'] ?? '');
+        if (dt != null && dt.isAfter(lastDose)) lastDose = dt;
+      }
+      (lastDose.isBefore(now) ? expiredMeds : activeMeds).add(med);
+    }
+
+    Widget medTile(Map<String, dynamic> d, {bool greyed = false}) {
+      final textColor = greyed ? Colors.grey.shade400 : Colors.black87;
+      final accentColor = greyed ? Colors.grey.shade400 : Colors.teal;
+      return Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          title: Row(
+            children: [
+              Expanded(flex: 2, child: Text("${d['medicineName']}\n${d['dosage']}", style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: textColor))),
+              Expanded(flex: 1, child: Text("${d['route'] ?? 'PO'}\n${d['durationDays'] ?? 7} Days", style: TextStyle(fontSize: 12, color: textColor))),
+              Expanded(flex: 1, child: Text(d['instructions'] ?? 'OD', style: TextStyle(fontSize: 12, color: accentColor, fontWeight: FontWeight.bold))),
+            ],
+          ),
+          children: [
+            Container(
+              color: Colors.grey.shade50,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 8),
+                    child: Text("Individual Doses:", style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.blueGrey)),
+                  ),
+                  ...(d['allDoses'] as List).map((dose) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.access_time, size: 14, color: Colors.grey),
+                        const SizedBox(width: 8),
+                        Text(_formatDoseTime(dose['scheduledAt']), style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey.shade800)),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: dose['status'] == 'taken' ? Colors.green.shade50 : Colors.blue.shade50,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(dose['status'] ?? 'pending', style: TextStyle(fontSize: 10, color: dose['status'] == 'taken' ? Colors.green : Colors.blue)),
+                        ),
+                        const Spacer(),
+                        if (_role == 'doctor')
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline, color: Colors.red, size: 18),
+                            onPressed: () => _deleteDose(dose),
+                            constraints: const BoxConstraints(),
+                            padding: EdgeInsets.zero,
+                          ),
+                      ],
+                    ),
+                  )).toList(),
+                ],
+              ),
+            )
+          ],
+        ),
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -423,87 +501,87 @@ class _PatientCardexScreenState extends State<PatientCardexScreen> {
           child: Text("ACTIVE MEDICATION ORDERS", style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.blueGrey)),
         ),
         Container(
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.grey.shade200)),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.grey.shade200),
+          ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(16),
             child: Column(
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  decoration: BoxDecoration(color: primaryColor.withOpacity(0.05), border: Border(bottom: BorderSide(color: Colors.grey.shade100))),
+                  decoration: BoxDecoration(
+                    color: primaryColor.withOpacity(0.05),
+                    border: Border(bottom: BorderSide(color: Colors.grey.shade100)),
+                  ),
                   child: Row(
                     children: [
                       const Expanded(flex: 2, child: Text("DRUG & DOSE", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10))),
                       const Expanded(flex: 1, child: Text("ROUTE & DUR.", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10))),
-                      Expanded(flex: 1, child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: const [
-                          Text("FREQ", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10)),
-                          SizedBox(width: 24), // Spacer for expansion arrow
-                        ],
-                      )),
+                      Expanded(
+                        flex: 1,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: const [
+                            Text("FREQ", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10)),
+                            SizedBox(width: 24),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
-                if (uniqueMeds.isEmpty)
-                  const Padding(padding: EdgeInsets.all(16), child: Center(child: Text("-", textAlign: TextAlign.center)))
+                if (activeMeds.isEmpty)
+                  const Padding(padding: EdgeInsets.all(16), child: Center(child: Text("No active medications.", style: TextStyle(color: Colors.grey))))
                 else
-                  ...uniqueMeds.map((d) => Theme(
-                    data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                    child: ExpansionTile(
-                      tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                      title: Row(
-                        children: [
-                          Expanded(flex: 2, child: Text("${d['medicineName']}\n${d['dosage']}", style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.black87))),
-                          Expanded(flex: 1, child: Text("${d['route'] ?? 'PO'}\n${d['durationDays'] ?? 7} Days", style: const TextStyle(fontSize: 12, color: Colors.black87))),
-                          Expanded(flex: 1, child: Text(d['instructions'] ?? 'OD', style: const TextStyle(fontSize: 12, color: Colors.teal, fontWeight: FontWeight.bold))),
-                        ],
-                      ),
-                      children: [
-                        Container(
-                          color: Colors.grey.shade50,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Padding(
-                                padding: EdgeInsets.only(bottom: 8),
-                                child: Text("Individual Doses:", style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.blueGrey)),
-                              ),
-                              ...(d['allDoses'] as List).map((dose) => Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 4),
-                                child: Row(
-                                  children: [
-                                    const Icon(Icons.access_time, size: 14, color: Colors.grey),
-                                    const SizedBox(width: 8),
-                                    Text(_formatDoseTime(dose['scheduledAt']), style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey.shade800)),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                      decoration: BoxDecoration(color: dose['status'] == 'taken' ? Colors.green.shade50 : Colors.blue.shade50, borderRadius: BorderRadius.circular(4)),
-                                      child: Text(dose['status'] ?? 'pending', style: TextStyle(fontSize: 10, color: dose['status'] == 'taken' ? Colors.green : Colors.blue)),
-                                    ),
-                                    const Spacer(),
-                                    if (_role == 'doctor')
-                                      IconButton(
-                                        icon: const Icon(Icons.delete_outline, color: Colors.red, size: 18),
-                                        onPressed: () => _deleteDose(dose),
-                                        constraints: const BoxConstraints(),
-                                        padding: EdgeInsets.zero,
-                                      )
-                                  ],
-                                ),
-                              )).toList(),
-                            ],
-                          ),
-                        )
-                      ],
-                    ),
-                  )),
+                  ...activeMeds.map((d) => medTile(d)),
               ],
             ),
           ),
         ),
+
+        // ── Medication History toggle ──────────────────────────────
+        if (expiredMeds.isNotEmpty) ...
+        [
+          const SizedBox(height: 12),
+          TextButton.icon(
+            onPressed: () => setState(() => _showHistory = !_showHistory),
+            icon: Icon(_showHistory ? Icons.expand_less : Icons.history, color: Colors.blueGrey.shade400),
+            label: Text(
+              'Medication History (${expiredMeds.length})',
+              style: TextStyle(color: Colors.blueGrey.shade500, fontWeight: FontWeight.w600),
+            ),
+          ),
+          if (_showHistory)
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.grey.shade50,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.grey.shade200, style: BorderStyle.solid),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      child: Row(
+                        children: [
+                          Icon(Icons.history, size: 14, color: Colors.grey.shade400),
+                          const SizedBox(width: 6),
+                          Text("PAST / COMPLETED MEDICATIONS",
+                              style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.grey.shade400)),
+                        ],
+                      ),
+                    ),
+                    ...expiredMeds.map((d) => medTile(d, greyed: true)),
+                  ],
+                ),
+              ),
+            ),
+        ],
       ],
     );
   }

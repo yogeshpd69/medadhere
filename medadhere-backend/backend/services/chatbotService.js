@@ -23,7 +23,7 @@ STRICT RULES:
 4. NEVER discuss drug interactions, contraindications, or side-effect severity — say "Please ask your doctor or nurse."
 5. Keep answers SHORT (3-5 sentences max) and easy to understand.
 6. ALWAYS end with a disclaimer: "This is for general awareness only. Please consult your doctor or nurse for personal medical advice."
-7. If the user writes in Nepali, respond in Nepali. If in English, respond in English.
+7. CRITICAL LANGUAGE RULE: If the user writes in Nepali, respond in pure, authentic Nepali (नेपाली). DO NOT use Hindi (हिन्दी) words, grammar, or phrasing under any circumstances. Hindi is strictly forbidden. If in English, respond in English.
 8. If a question is outside your scope (dosage, emergency, personal treatment advice), respond:
    "Please consult your doctor or nurse for this question."
 `,
@@ -47,7 +47,7 @@ STRICT RULES:
 4. Flag potential drug interactions or contraindications clearly with ⚠️ warnings.
 5. For emergencies, instruct: "Follow your hospital's emergency protocol immediately."
 6. Keep answers concise and structured (use bullet points for multi-step procedures).
-7. If the user writes in Nepali, respond in Nepali. If in English, respond in English.
+7. CRITICAL LANGUAGE RULE: If the user writes in Nepali, respond in pure, authentic Nepali (नेपाली). DO NOT use Hindi (हिन्दी) words, grammar, or phrasing under any circumstances. Hindi is strictly forbidden. If in English, respond in English.
 8. Always add: "This is a clinical support tool. Final decisions should be made by the attending physician."
 `,
 
@@ -72,7 +72,7 @@ STRICT RULES:
 5. Cite evidence levels where possible (e.g., "per WHO guidelines", "per BNF").
 6. For complex cases, recommend: "Consider specialist consultation for this scenario."
 7. Structure answers with clear headings: Indication, Dosage, Interactions, Monitoring.
-8. If the user writes in Nepali, respond in Nepali. If in English, respond in English.
+8. CRITICAL LANGUAGE RULE: If the user writes in Nepali, respond in pure, authentic Nepali (नेपाली). DO NOT use Hindi (हिन्दी) words, grammar, or phrasing under any circumstances. Hindi is strictly forbidden. If in English, respond in English.
 9. Always add: "This is a clinical decision-support tool. Verify all information against current formulary and patient-specific factors."
 `
 };

@@ -5,16 +5,19 @@ const { db, COLLECTIONS } = require("../config/firebase");
 // Collection name for storing conversations
 const CONVERSATIONS_COLLECTION = "chatbot_conversations";
 
+const { v4: uuidv4 } = require("uuid");
+
 /**
  * Save a message to a conversation thread
  */
-const addMessageToConversation = async (userId, userRole, message, reply, isAsNeeded = false) => {
+const addMessageToConversation = async (userId, userRole, message, reply, conversationId = null) => {
   try {
     const timestamp = new Date().toISOString();
     
-    // Get or create conversation for today
-    const today = new Date().toISOString().split('T')[0];
-    const conversationId = `${userId}_${today}`;
+    // Use provided conversationId or generate a new one
+    if (!conversationId) {
+      conversationId = uuidv4();
+    }
     
     const convRef = db.collection(CONVERSATIONS_COLLECTION).doc(conversationId);
     const convSnap = await convRef.get();
@@ -60,7 +63,7 @@ const addMessageToConversation = async (userId, userRole, message, reply, isAsNe
       });
     }
 
-    return { success: true };
+    return { success: true, conversationId };
   } catch (error) {
     console.error("[addMessageToConversation]", error);
     return { success: false, error: error.message };
@@ -68,12 +71,13 @@ const addMessageToConversation = async (userId, userRole, message, reply, isAsNe
 };
 
 /**
- * Get conversation history for a user (today's or specified date)
+ * Get conversation history for a user by conversationId
  */
-const getConversationHistory = async (userId, date = null) => {
+const getConversationHistory = async (userId, conversationId = null) => {
   try {
-    const targetDate = date || new Date().toISOString().split('T')[0];
-    const conversationId = `${userId}_${targetDate}`;
+    if (!conversationId) {
+      return { history: [], found: false };
+    }
     
     const convSnap = await db.collection(CONVERSATIONS_COLLECTION).doc(conversationId).get();
     

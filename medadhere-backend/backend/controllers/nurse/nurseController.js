@@ -369,14 +369,14 @@ const { addMessageToConversation, getConversationHistory } = require("../../serv
 
 // POST /nurse/chatbot  → Multi-turn clinical AI assistant
 const chatWithBot = asyncHandler(async (req, res) => {
-  const { message, useServerHistory } = req.body;
+  const { message, useServerHistory, conversationId } = req.body;
   if (!message) return res.status(400).json({ message: "Message is required" });
 
   try {
     // Fetch conversation history from server if requested
     let conversationHistory = [];
-    if (useServerHistory) {
-      const histResult = await getConversationHistory(req.user.uid);
+    if (useServerHistory && conversationId) {
+      const histResult = await getConversationHistory(req.user.uid, conversationId);
       if (histResult.found) {
         conversationHistory = histResult.history;
       }
@@ -385,9 +385,9 @@ const chatWithBot = asyncHandler(async (req, res) => {
     const { reply, updatedHistory } = await askHealthChatbot(message, conversationHistory || [], "nurse");
 
     // Save to persistent storage
-    await addMessageToConversation(req.user.uid, "nurse", message, reply);
+    const saveResult = await addMessageToConversation(req.user.uid, "nurse", message, reply, conversationId);
 
-    res.json({ reply, updatedHistory, savedServer: true });
+    res.json({ reply, updatedHistory, savedServer: true, conversationId: saveResult.conversationId });
   } catch (err) {
     console.error("[nurse chatbot]", err.message);
     res.status(500).json({ message: "Chatbot error" });
@@ -396,14 +396,14 @@ const chatWithBot = asyncHandler(async (req, res) => {
 
 // GET /nurse/chatbot/history  → Retrieve conversation history from server
 const getChatbotHistory = asyncHandler(async (req, res) => {
-  const { date } = req.query; // optional: YYYY-MM-DD
-  const histResult = await getConversationHistory(req.user.uid, date);
+  const { conversationId } = req.query;
+  const histResult = await getConversationHistory(req.user.uid, conversationId);
   
   res.json({
     history: histResult.history,
     found: histResult.found,
     createdAt: histResult.createdAt,
-    date: date || new Date().toISOString().split('T')[0],
+    conversationId: conversationId,
   });
 });
 

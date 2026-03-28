@@ -153,6 +153,7 @@ class _PatientsTabState extends State<PatientsTab> {
             MaterialPageRoute(
               builder: (context) => PatientCardexScreen(
                 patientId: p['uid'].isNotEmpty ? p['uid'] : p['id'],
+                patientDisplayId: p['id'], // Human-readable ID (e.g. PAT-001)
                 patientName: p['name'],
                 location: p['location'],
               ),
